@@ -68,7 +68,10 @@ class TrackedArm:
     def safe_move_to_position(self, q, *args, **kwargs):
         self.check_time(4.0)
         self.trial.event("move_begin", target_q=q)
+        start = self.trial.clock()
         result = self.arm.safe_move_to_position(q, *args, **kwargs)
+        # Move durations feed the turntable timing (dynamic_pick.move_time).
+        self.move_durations = getattr(self, "move_durations", [])[-9:] + [self.trial.clock() - start]
         self.trial.event("move_end", measured_q=self.get_positions())
         return result
 

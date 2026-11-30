@@ -40,3 +40,109 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
 - **Hardware assumption to check at the robot.** That the hand holds a 50 mm block with 50 N and
   that an empty grasp ends below 48.5 mm. Print the width after a grasp in the first lab slot.
 - **Result.** `runs/20261130-2235_mac-m5_final-cycle1`: grasp 0.3 s, block held through transport, placement verified.
+
+## 3. One error ended the whole match
+
+- **Problem.** Any `RuntimeError` (IK failure, a pose not reached, a block not re-seen from the
+  pre-grasp view) propagated out of `run()` and stopped the match; a missed grasp or a block not
+  confirmed from the pre-grasp view `break`s the static loop; an "unverified" placement made
+  `final.py` skip the whole dynamic phase. In a 180 s match that throws away the remaining time.
+- **Fix.** `static_stack.run_static` catches errors per block: with empty fingers it opens, backs
+  straight up (`recover`) and moves on, at most 2 tries per block; with a block still held it
+  makes one more placement attempt; it stops only when the finger state is unknown, a block is
+  held after a failed placement, or the match time is over. The dynamic loop in `final.py`
+  follows the same rule. Placements are verified by the next goal scan (`GoalBook`), and an
+  unverified one no longer stops anything.
+- **Hardware.** Behaviour only; the recovery moves are short vertical moves from the current pose.
+
+## 4. The pick order depended on rounding noise
+
+- **Problem.** Blocks were ordered by `round(z / 0.018)`. A block on the platform has its centre
+  at 0.225 m, and 0.225 / 0.018 = 12.5 is exactly a rounding boundary, so tiny height noise put
+  the rectangle and the loose cubes in different "layers" at random and the rectangle preference
+  did nothing.
+- **Evidence.** Match 1 picked the rectangle second, match 2 picked a cube second.
+- **Fix.** An explicit test: a block resting on another block has its centre above 0.25 m
+  (0.275 vs 0.225). Order: resting block first, then the rectangle, then the rest.
+- **Result.** `runs/20261130-2244_mac-m5_final-stack1`: upper cube, then the rectangle, then the
+  two loose cubes, as intended.
+
+## 5. The turntable camera never saw a catchable cube
+
+- **Problem.** The watching pose put the camera's wide image axis along the turntable radius, so
+  it covered only about 25 cm of the ring: from 16 deg before the intercept to 52 deg after it
+  (for the counter-clockwise Gazebo turntable). Every visible cube had just passed the intercept
+  or was about to; any ETA under 5 s was pushed a full turn (about 155 s) and then rejected by
+  the 37 s limit. Each attempt also lost 5 s to the gripper timeout (fix 1).
+- **Evidence.** `runs/20261130-2225_mac-m5_final-match2`: both attempts saw no candidate while
+  the next cubes were 18.6 s and 15.7 s away, out of view. The team's angle and speed estimates
+  themselves agreed with ground truth.
+- **Fix.** `dynamic_pick.py` rewritten around three steps.
+  - Watch from a raised pose turned 90 deg (tool y, the wide image axis, along base x): at
+    (0, 0.70, 0.50) the Gazebo camera sees the ring from -150 to -30 deg, i.e. +-60 deg around
+    the intercept in both directions, about 26 s of warning at 0.04 rad/s.
+  - Fit one angular speed across all tracked blocks (they share one turntable; rectangles count
+    for the fit), with the sign from the data, then propagate every cube to the intercept.
+  - Choose the earliest cube whose arrival is at least two measured move durations plus 1.5 s
+    away (watch -> hover, hover -> grasp) and leaves time to place it; no fixed 5 s rule.
+  - Hover, refine the arrival from the hover camera, start the descent one measured move
+    duration plus 0.3 s before arrival, grasp with force 0.15 s before. Of the face-aligned
+    finger orientations, the one closing most nearly radially is tried first, so the pads sit on
+    both sides of the cube's path.
+- **Hardware.** No Gazebo-only quantity is used: the camera pose comes from
+  `get_H_ee_camera()`, the speed and direction from detections, the timing from measured moves.
+  The watch pose was chosen with the Gazebo camera (78 x 49 deg); a narrower real camera sees a
+  shorter arc (my estimate: about +-45 deg for a 69 deg lens), still more than the time needed;
+  check the real camera's coverage at the first lab slot (`final.py dynamic --hardware`).
+
+## 6. Rectangles on the real robot
+
+- **Problem.** Two things the code relied on hold only in Gazebo. (a) Names: the hardware vision
+  callback (`core/interfaces.py`, `vision_cb`) names every block `cube<index>_static/dynamic`,
+  so no name contains "rect". (b) Long axis: the code grasps across pose axis x; the Gazebo
+  spawner makes x the 100 mm side, but the hardware vision node (`getBlockPose.py`,
+  `make_rect_offsets`) makes the block's **z** axis the long side. On the robot the fingers would
+  straddle the 100 mm side with a 79 mm opening and come down on the block.
+- **Fix.** `find_rectangles`: the static rectangle is also found by geometry, as the block directly
+  under the upper cube (the handout guarantees that layout). `rect_rotation` reads the long axis
+  per environment (x in Gazebo, z on hardware; `final.py` passes the environment) and skips the
+  block if that axis is not horizontal instead of guessing.
+- **Also.** Upstream (11/22) added a `type` field to the hardware `BlockDetection` message, but
+  `vision_cb` ignores it, and cube and rectangle indices both start at 0, so a cube and a
+  rectangle can arrive under the same name. `scan` now drops a name whose samples spread over
+  more than 3 cm instead of averaging two blocks. **Raise on Ed:** ask the staff to use `type` in
+  `vision_cb` (course code, not ours to edit). Dynamic rectangles cannot be told apart from cubes
+  on hardware until then; the code skips blocks inside 0.212 m radius, which excludes them in
+  Gazebo (r about 0.19) but is an assumption about the real layout.
+- **Check.** Synthetic poses in the VM: geometry finds the rectangle under hardware-style names,
+  and the finger axis is perpendicular to the long side under both conventions.
+
+## 7. Moves per block
+
+- **Problem.** Every `safe_move_to_position` takes about 3.6 s whatever its length (0.08 rad:
+  3.53 s, 0.89 rad: 3.72 s, `runs/20261130-2235_mac-m5_final-cycle1`), so the number of moves
+  sets the pace. One static block took 12-13 moves.
+- **Fix.** 8 moves per block: one 12 cm descent instead of two steps; one lift straight to the
+  transfer height instead of two; the goal view is the transfer waypoint, followed by a 35 mm
+  approach and the placement (no 105 mm stage); no separate trip back to the goal view to verify
+  (the next goal scan does it); no side view on the first placement when the platform is
+  expected to be empty. The speed of the robot is not changed (rules).
+- **Hardware.** The single 12 cm descent is a joint-space move between two IK solutions seeded
+  from each other; its deviation from vertical is a few mm against 14 mm of clearance per side.
+  The lift and the retreat stay vertical so a placed or neighbouring block is not dragged.
+- **Time split.** The static phase used to stop starting blocks at `deadline - 60 s - 18 s`
+  (t = 102 s), which cuts the 4th static block (it starts around t = 106 s). Now a block is started
+  whenever its measured duration (8 moves + 5 s) still fits; the turntable gets the remaining time.
+  Static blocks first because they are the reliable points and the base; a dynamic cube is worth
+  twice as much per unit height, so it belongs on top.
+- **Result.** `runs/20261130-2244_mac-m5_final-stack1` (static only, fresh scene): all 4 static
+  blocks on one tower in 140 s, ground-truth score **4826**; 33 moves (8.25 per block), about
+  33 s per block (was about 50 s); gripper 2.9 s in total (was 35 s). Baseline whole matches:
+  1778 and 1016.
+
+## 8. Column switch threshold
+
+- **Problem.** The first column was used while its support was below 0.448 m. The fifth support
+  level is 0.45 m, 2 mm away, so measurement noise decided between stacking a sixth block and
+  switching columns.
+- **Fix.** Switch at 0.425 m, halfway between the 0.40 and 0.45 levels.
