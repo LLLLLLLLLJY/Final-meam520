@@ -6,8 +6,8 @@ real Panda; where a hardware behavior is assumed rather than tested, it says so.
 
 Evidence lives in the MEAM5200 repo under `runs/` (one directory per test, with `summary.md`).
 Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-match1`
-(1778 points, turntable not spinning) and `runs/20261130-2225_mac-m5_final-match2`
-(1016 points, 2 static blocks, 0 dynamic).
+(1750 points, turntable not spinning) and `runs/20261130-2225_mac-m5_final-match2`
+(1000 points, 2 static blocks, 0 dynamic). Scores follow the handout's 25 mm altitude steps.
 
 ## 1. Opening the gripper waited 5 s every time
 
@@ -77,6 +77,7 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
 - **Evidence.** `runs/20261130-2225_mac-m5_final-match2`: both attempts saw no candidate while
   the next cubes were 18.6 s and 15.7 s away, out of view. The team's angle and speed estimates
   themselves agreed with ground truth.
+- **Status: written, not yet run in Gazebo** (the VM went down before the first test).
 - **Fix.** `dynamic_pick.py` rewritten around three steps.
   - Watch from a raised pose turned 90 deg (tool y, the wide image axis, along base x): at
     (0, 0.70, 0.50) the Gazebo camera sees the ring from -150 to -30 deg, i.e. +-60 deg around
@@ -135,10 +136,17 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
   whenever its measured duration (8 moves + 5 s) still fits; the turntable gets the remaining time.
   Static blocks first because they are the reliable points and the base; a dynamic cube is worth
   twice as much per unit height, so it belongs on top.
+- **Open decision (match 3).** A full match after these fixes (VM run of 2026-11-30, logs not yet
+  copied off the VM) released all 4 static blocks and then made **0** turntable attempts: 4 static
+  blocks take about 140 s, and one attempt needs about 41 s (watch, a cube at least 9 s away,
+  about 26 s to place). `final.py --static-blocks 3` stops after 3 static blocks so the turntable
+  gets about 70 s. My estimate: a dynamic cube on level 4 scores 3500 against 1750 for the 4th
+  static cube, so `--static-blocks 3` pays off if a turntable attempt succeeds more than half the
+  time. Measure that rate with `final.py dynamic` before changing the default (still 4).
 - **Result.** `runs/20261130-2244_mac-m5_final-stack1` (static only, fresh scene): all 4 static
-  blocks on one tower in 140 s, ground-truth score **4826**; 33 moves (8.25 per block), about
+  blocks on one tower in 140 s, ground-truth score **4750**; 33 moves (8.25 per block), about
   33 s per block (was about 50 s); gripper 2.9 s in total (was 35 s). Baseline whole matches:
-  1778 and 1016.
+  1750 and 1000.
 
 ## 8. Column switch threshold
 
@@ -146,3 +154,22 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
   level is 0.45 m, 2 mm away, so measurement noise decided between stacking a sixth block and
   switching columns.
 - **Fix.** Switch at 0.425 m, halfway between the 0.40 and 0.45 levels.
+
+## Open items
+
+- Run the rewritten turntable code (fix 5) in Gazebo: `final.py dynamic` on fresh scenes, then
+  full matches with `--static-blocks 4` and `3`; pick the default from the measured rates.
+- Blue side: everything above was tested as red only. Mirrored poses are computed, not tested.
+- Hardware, first lab slot: grasp width with and without a block (fix 2), rectangle pose axis and
+  names from the real vision node (fix 6), real camera coverage from the watch pose (fix 5).
+- Ed question for the staff: `vision_cb` ignores the new `type` field and cube/rectangle indices
+  collide in block names on hardware (fix 6).
+
+## 中文摘要
+
+- 在 Gazebo 里用真值录制跑了队友原版代码两场：1750 分和 1000 分，都只放上 2 个静态块，动态块 0 个。
+- 夹爪（第 1、2 条）：原来每次开合都要等满 5 秒超时（一场里占 24% 的时间），而且夹紧时不带力。现在张到 79 mm 并检查张开宽度，夹紧改用 47 mm、50 N 的 grasp 动作；仿真和真机都适用，真机上的宽度需要在第一次上机时核对。
+- 静态阶段（第 3、4、6、7、8 条）：出错不再直接结束比赛；去掉了 round(z/0.018) 取整导致的抓取顺序随机；长方块改为按几何关系识别，并按平台分别读取长轴方向（仿真是 x 轴，真机是 z 轴）；每块的移动次数从 12-13 次降到 8 次；换列阈值改为 0.425 m。
+- 结果：只跑静态阶段时，4 个静态块全部叠成一座塔，4750 分，用时 140 秒。
+- 转盘（第 5 条）：原来的观察位置看不到能抓的方块。新代码换了观察姿态，覆盖抓取点前后约 ±60°，拟合统一的转速，并用实测的移动时间来选目标方块。这部分还没有在仿真里跑过。
+- 待定：4 个静态块做完后剩下的时间不够抓一次转盘，要先测出转盘的成功率，再决定是否改成 `--static-blocks 3`。

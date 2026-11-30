@@ -262,7 +262,8 @@ def recover(arm, fk, ik, rospy, clock):
         note(arm, "recover_failed", error=str(exc))
 
 
-def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline=None):
+def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline=None,
+               max_blocks=4):
     fk, ik = FK(), IK()
     environment = getattr(arm, "environment", "sim")
     hard_deadline = getattr(arm, "deadline", deadline)
@@ -292,6 +293,9 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         open_fingers(arm, rospy, clock)
     reason = "static phase complete"
     while not rospy.is_shutdown():
+        if len(done) >= max_blocks:
+            reason = "static block limit reached"
+            break
         # Start another block only if one block (8 moves, 3 scans, gripper) still fits, using
         # this run's measured move time (FIXES.md 7).
         durations = getattr(arm, "move_durations", [])

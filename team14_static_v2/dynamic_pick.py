@@ -1,7 +1,49 @@
-"""Observe the turntable from a stationary tool and intercept its near-side arc."""
+"""Turntable picks: watch the upstream arc, predict arrivals, intercept at the near side.
+
+1. Watch. From a raised pose whose camera spans the turntable arc around the intercept point
+   (about +-60 deg in Gazebo, both directions), record every dynamic block for about 2 s.
+   The blocks ride one rigid turntable, so one angular speed is fitted across all tracks and
+   its sign (direction) comes from the data, not from an assumption.
+2. Choose. Predict when each cube reaches the intercept (the point of its circle nearest the
+   robot) and take the earliest arrival that leaves enough time to get there, using this run's
+   own measured move durations.
+3. Intercept. Hover above the intercept with the fingers aligned to the cube's predicted faces,
+   refine the arrival time from the hover camera, start the descent so the fingers arrive just
+   before the cube, and grasp with force when it is centred.
+See FIXES.md 5.
+"""
 import numpy as np
 from static_pick import grasp_rotation, move, solve
 from gripper import HELD_MM, grasp_block, holding, open_fingers, width_mm
+
+# Watch poses (|y|, z) of the tool point, tried in order until IK succeeds. With the camera's
+# wide image axis along base x, (0.70, 0.50) shows the ring from -150 to -30 deg in Gazebo.
+WATCH = ((.70, .50), (.66, .46), (.70, .42), (.66, .42))
+RING = (.08, .31)          # radii (m) that belong to the turntable
+MIN_RADIUS = .212          # inner blocks: rectangles in Gazebo (r ~0.19), near the reach limit
+DEFAULT_MOVE_S = 3.7       # used until this run has measured its own moves
+
+
+def note(arm, kind, **data):
+    trial = getattr(arm, "trial", None)
+    if trial is not None:
+        trial.event(kind, **data)
+
+
+def move_time(arm):
+    durations = getattr(arm, "move_durations", [])
+    return float(np.median(durations[-5:])) if durations else DEFAULT_MOVE_S
+
+
+def watch_rotation(side):
+    """Tool z down; tool x toward the turntable (the camera sits 4 cm along it); tool y, the
+    camera's wide image axis, along base x, i.e. along the arc near the intercept."""
+    return np.array([[0., side, 0.], [side, 0., 0.], [0., 0., -1.]])
+
+
+def rot_z(a):
+    c, s = np.cos(a), np.sin(a)
+    return np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
 
 
 def observe_tracks(arm, detector, fk, rospy, clock, center, duration):
@@ -14,119 +56,163 @@ def observe_tracks(arm, detector, fk, rospy, clock, center, duration):
             if "dynamic" not in name.lower():
                 continue
             pose = camera @ np.asarray(relative)
-            delta = pose[:2, 3] - center
-            if not np.isfinite(pose).all() or not .08 < np.linalg.norm(delta) < .31:
+            r = np.linalg.norm(pose[:2, 3] - center)
+            if not np.isfinite(pose).all() or not RING[0] < r < RING[1]:
                 continue
             if not .210 < pose[2, 3] < .244:
                 continue
             track = tracks.setdefault(name, [])
-            if not track or np.linalg.norm(track[-1][1][:2, 3]-pose[:2, 3]) > .0005:
+            if not track or np.linalg.norm(track[-1][1][:2, 3] - pose[:2, 3]) > .0005:
                 track.append((t, pose.copy()))
         rospy.sleep(.08)
     return tracks
 
 
-def estimate(track, center):
-    if len(track) < 4 or track[-1][0]-track[0][0] < .45:
-        return None
-    t = np.array([v[0] for v in track])
-    xy = np.array([v[1][:2, 3] for v in track])-center
-    theta = np.unwrap(np.arctan2(xy[:, 1], xy[:, 0]))
-    omega, phase = np.polyfit(t-t[-1], theta, 1)
-    r = np.median(np.linalg.norm(xy,axis=1))
-    noise = max(np.max(abs(theta - phase - omega*(t-t[-1])))*r,
-                np.ptp(np.linalg.norm(xy,axis=1)))
-    if not .015 < abs(omega) < 1.55 or noise > .008:
-        return None
-    return float(omega), float(phase), float(r), t[-1], track[-1][1]
+def fit_turntable(tracks, center, omega=None):
+    """Common angular speed and each block's state.
+
+    Returns (omega, blocks) with blocks[name] = dict(angle at time ref, ref, radius, latest
+    pose, noise). With omega given, only the per-block angles are fitted (short windows).
+    """
+    per_track = {}
+    for name, track in tracks.items():
+        if len(track) < 4 or track[-1][0] - track[0][0] < .5:
+            continue
+        t = np.array([v[0] for v in track])
+        xy = np.array([v[1][:2, 3] for v in track]) - center
+        theta = np.unwrap(np.arctan2(xy[:, 1], xy[:, 0]))
+        slope = np.polyfit(t - t[-1], theta, 1)[0]
+        per_track[name] = (t, xy, theta, slope)
+    if not per_track:
+        return omega, {}
+    if omega is None:
+        omega = float(np.median([v[3] for v in per_track.values()]))
+    if abs(omega) < .005:      # a still turntable: nothing to time against
+        return omega, {}
+    blocks = {}
+    for name, (t, xy, theta, _) in per_track.items():
+        ref = t[-1]
+        angle = float(np.mean(theta - omega * (t - ref)))
+        r = float(np.median(np.linalg.norm(xy, axis=1)))
+        noise = max(np.max(np.abs(theta - angle - omega * (t - ref))) * r,
+                    np.ptp(np.linalg.norm(xy, axis=1)))
+        if noise > .008:
+            continue
+        blocks[name] = dict(angle=angle, ref=float(ref), r=r, latest=tracks[name][-1][1], noise=float(noise))
+    return omega, blocks
 
 
-def eta_at(angle, pred, now):
-    omega, phase, _, ref, _ = pred
-    sign = np.sign(omega)
-    angle_now = phase + omega*(now-ref)
-    return (sign*(angle-angle_now) % (2*np.pi))/abs(omega)
+def eta(block, omega, target, now):
+    """Seconds until the block reaches the target angle, going the way the turntable turns."""
+    angle_now = block["angle"] + omega * (now - block["ref"])
+    return float((np.sign(omega) * (target - angle_now)) % (2 * np.pi) / abs(omega))
 
 
-def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline):
+def grasp_options(block, omega, target):
+    """Face-aligned tool rotations for the cube as it will sit at the intercept.
+
+    Ordered so the fingers close as close to radially as possible: at the intercept the cube
+    travels along base x, so with a radial closing axis the two pads sit on either side of its
+    path (14 mm clearance each) and cannot land on it however early the descent starts.
+    """
+    angle_now = block["angle"]
+    turn = np.sign(omega) * ((np.sign(omega) * (target - angle_now)) % (2 * np.pi))
+    waypoint = np.eye(4)
+    waypoint[:3, :3] = rot_z(turn) @ block["latest"][:3, :3]
+    base = grasp_rotation(waypoint)
+    options = [rot_z(yaw) @ base for yaw in (0., np.pi / 2, -np.pi / 2, np.pi)]
+    return sorted(options, key=lambda R: abs(R[0, 1]))   # |closing axis . travel direction|
+
+
+def watch(arm, ik, side):
+    seed = np.array([side * 1.25, -.13, 0, -1.7, 0, 1.58, .78])
+    for y, z in WATCH:
+        try:
+            q = solve(ik, seed, watch_rotation(side), [0., side * y, z])
+        except RuntimeError:
+            continue
+        move(arm, q)
+        return q
+    raise RuntimeError("No reachable turntable watch pose.")
+
+
+def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline, place_time=None):
+    """Try to take one cube off the turntable. Returns the held-block record or None."""
     width = width_mm(arm)
     if not np.isfinite(width) or holding(width):
         raise RuntimeError("Inspect the gripper before starting a turntable pick.")
     side = 1 if team == "red" else -1
-    center = np.array([0, side*.990])
-    angle = -side*np.pi/2
-    rotation = np.diag([1.,-1.,-1.])
-    seed = np.array([side*1.25,-.13,0,-1.7,0,1.58,.78])
-    view = solve(ik, seed, rotation, [.02,side*.70,.420])
-    move(arm, view)
+    center = np.array([0., side * .990])
+    target = -side * np.pi / 2
     open_fingers(arm, rospy, clock)
-    tracks = observe_tracks(arm, detector, fk, rospy, clock, center, 3.0)
+    view = watch(arm, ik, side)
+    tracks = observe_tracks(arm, detector, fk, rospy, clock, center, 2.0)
+    omega, blocks = fit_turntable(tracks, center)
     now = clock()
+    t_move = move_time(arm)
+    # Watch -> hover and hover -> grasp are one move each; 1.5 s covers IK and the hover check.
+    needed = 2 * t_move + 1.5
+    place_time = 6 * t_move + 4 if place_time is None else place_time
+    note(arm, "turntable_fit", omega=omega, move_s=t_move, needed_s=needed,
+         blocks={n: dict(r=b["r"], eta=eta(b, omega, target, now)) for n, b in blocks.items()})
     choices = []
-    for name, track in tracks.items():
-        prediction = estimate(track, center)
-        if prediction is None or now-prediction[3] > 1.2:
+    for name, b in blocks.items():
+        if "rect" in name.lower() or b["r"] < MIN_RADIUS:
             continue
-        eta = eta_at(angle, prediction, now)
-        if 0 < eta < 5.:
-            eta += 2*np.pi/abs(prediction[0])
-        if now + eta + 12. < deadline and eta < 37.:
-            choices.append((eta,name,prediction))
-    # Six square targets offer four equivalent grasps. The two long moving
-    # pieces remain available to the opponent and are excluded from this strategy.
-    choices = [choice for choice in choices if "rect" not in choice[1].lower()]
-    if not choices:
-        return None
-    eta, name, pred = min(choices, key=lambda row: row[0])
-    omega, phase, radius, ref, latest = pred
-    z = float(np.clip(latest[2, 3], .220,.232))
-    target = np.array([0.,side*(.990-radius), z+.003])
-    base_rotation = grasp_rotation(latest)
-    c,s = np.cos(angle-phase),np.sin(angle-phase)
-    predicted_rotation = np.array([[c,-s,0],[s,c,0],[0,0,1]]) @ base_rotation
-    # Every quarter-turn is the same grasp for a cube. Select a reachable
-    # wrist orientation when moving from the stationary observation pose.
-    waypoint = np.eye(4)
-    waypoint[:3, :3] = predicted_rotation
-    predicted_rotation = grasp_rotation(waypoint)
-    for yaw in (0.,np.pi/2,-np.pi/2,np.pi):
-        c, s = np.cos(yaw), np.sin(yaw)
-        rotation = np.array([[c,-s,0],[s,c,0],[0,0,1]]) @ predicted_rotation
-        try:
-            high = solve(ik, view, rotation, target + [0,0,.095])
-            low = solve(ik, high, rotation, target)
-            predicted_rotation = rotation
-            break
-        except RuntimeError:
+        e = eta(b, omega, target, now)
+        if e >= needed and now + e + place_time < deadline:
+            choices.append((e, name))
+    for e, name in sorted(choices):
+        b = blocks[name]
+        z = float(np.clip(b["latest"][2, 3], .220, .232))
+        spot = np.array([0., side * (.990 - b["r"]), z + .003])
+        for rotation in grasp_options(b, omega, target):
+            try:
+                high = solve(ik, view, rotation, spot + [0, 0, .095])
+                low = solve(ik, high, rotation, spot)
+                break
+            except RuntimeError:
+                continue
+        else:
+            note(arm, "turntable_unreachable", name=name, r=b["r"])
             continue
-    else:
-        return None
-    move(arm,high)
-    gate_time = now + eta
-    last_confirmed = ref
-    # Watch again at the gate and use the freshest eligible observation.
-    # Moving to the gate early keeps our finger-closing delay independent of the full approach.
-    while clock() < gate_time - 3.5:
-        update = observe_tracks(arm,detector,fk,rospy,clock,center,.8)
-        revised = estimate(update.get(name,[]),center)
-        if revised and abs(revised[0]-omega) < .07 and abs(revised[2]-radius)<.009:
-            delta = eta_at(angle,revised,clock())
-            if abs(clock()+delta-gate_time) < .50:
-                gate_time = clock()+delta
-                last_confirmed = revised[3]
-        if rospy.is_shutdown() or clock()+8 >= deadline:
+        if eta(b, omega, target, clock()) < needed - .5:
+            continue   # spent too long on IK for this one
+        return intercept(arm, detector, fk, rospy, clock, center, target, omega, name, b,
+                         high, low, rotation, deadline)
+    note(arm, "turntable_no_candidate", omega=omega, seen=sorted(tracks), fitted=sorted(blocks))
+    return None
+
+
+def intercept(arm, detector, fk, rospy, clock, center, target, omega, name, b,
+              high, low, rotation, deadline):
+    move(arm, high)
+    gate = clock() + eta(b, omega, target, clock())
+    t_move = move_time(arm)
+    start_descent = lambda: gate - t_move - .3   # fingers down about 0.3 s before the cube
+    # Refine the arrival time with the hover camera while there is time for a short look.
+    while clock() < start_descent() - 1.0 and not rospy.is_shutdown():
+        update = observe_tracks(arm, detector, fk, rospy, clock, center, .8)
+        _, seen = fit_turntable({name: update[name]} if name in update else {}, center, omega)
+        if name in seen:
+            new_gate = clock() + eta(seen[name], omega, target, clock())
+            if abs(new_gate - gate) < 1.5:
+                gate = new_gate
+        if clock() + 8 >= deadline:
             return None
-    if clock() - last_confirmed > 1.6 or gate_time - clock() < 1.0:
+    note(arm, "turntable_gate", name=name, gate_in_s=gate - clock(), move_s=t_move)
+    while clock() < start_descent() and not rospy.is_shutdown():
+        rospy.sleep(.02)
+    if clock() > start_descent() + .5:
+        return None    # too late to arrive before the cube
+    move(arm, low)
+    if clock() > gate + .6:
+        move(arm, high)
         return None
-    move(arm,low)
-    if clock() > gate_time+.16:
-        move(arm,high)
-        return None
-    while clock()<gate_time-.12 and not rospy.is_shutdown():
-        rospy.sleep(.025)
-    if rospy.is_shutdown():
-        return None
+    while clock() < gate - .15 and not rospy.is_shutdown():
+        rospy.sleep(.02)
     width = grasp_block(arm, rospy, clock)
+    note(arm, "turntable_grasp", name=name, width_mm=width, late_s=clock() - gate)
     if not np.isfinite(width):
         raise RuntimeError("Unknown finger width after turntable grasp.")
     if not holding(width):
@@ -136,9 +222,9 @@ def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline):
         if width > HELD_MM[1]:
             raise RuntimeError("Ambiguous turntable grasp width; inspect before opening.")
         open_fingers(arm, rospy, clock)
-        move(arm,high)
+        move(arm, high)
         return None
-    move(arm,high)
+    move(arm, high)
     if not holding(width_mm(arm)):
         raise RuntimeError("Possible slip on lifting from turntable.")
-    return dict(name=name,kind="cube",height=.05,rotation=predicted_rotation,grasp_z_offset=.003)
+    return dict(name=name, kind="cube", height=.05, rotation=rotation, grasp_z_offset=.003)
