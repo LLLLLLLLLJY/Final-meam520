@@ -1,6 +1,7 @@
 """Observe the turntable from a stationary tool and intercept its near-side arc."""
 import numpy as np
-from static_pick import grasp_rotation, move, solve, width_mm
+from static_pick import grasp_rotation, move, solve
+from gripper import HELD_MM, grasp_block, holding, open_fingers, width_mm
 
 
 def observe_tracks(arm, detector, fk, rospy, clock, center, duration):
@@ -49,7 +50,7 @@ def eta_at(angle, pred, now):
 
 def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline):
     width = width_mm(arm)
-    if not np.isfinite(width) or 38 <= width <= 65:
+    if not np.isfinite(width) or holding(width):
         raise RuntimeError("Inspect the gripper before starting a turntable pick.")
     side = 1 if team == "red" else -1
     center = np.array([0, side*.990])
@@ -58,7 +59,7 @@ def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline):
     seed = np.array([side*1.25,-.13,0,-1.7,0,1.58,.78])
     view = solve(ik, seed, rotation, [.02,side*.70,.420])
     move(arm, view)
-    arm.open_gripper()
+    open_fingers(arm, rospy, clock)
     tracks = observe_tracks(arm, detector, fk, rospy, clock, center, 3.0)
     now = clock()
     choices = []
@@ -125,18 +126,19 @@ def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline):
         rospy.sleep(.025)
     if rospy.is_shutdown():
         return None
-    arm.close_gripper()
-    rospy.sleep(.2)
-    width = width_mm(arm)
+    width = grasp_block(arm, rospy, clock)
     if not np.isfinite(width):
         raise RuntimeError("Unknown finger width after turntable grasp.")
-    if not 38 <= width <= 65:
-        if width > 12:
+    if not holding(width):
+        # Narrower than a block means the fingers closed on nothing (about 47 mm where the
+        # controller stops at the grasp target, near 0 on a hand that closes fully). Wider
+        # than a block (e.g. a cube caught across its diagonal) is the ambiguous case.
+        if width > HELD_MM[1]:
             raise RuntimeError("Ambiguous turntable grasp width; inspect before opening.")
-        arm.open_gripper()
+        open_fingers(arm, rospy, clock)
         move(arm,high)
         return None
     move(arm,high)
-    if not 38 <= width_mm(arm) <= 65:
+    if not holding(width_mm(arm)):
         raise RuntimeError("Possible slip on lifting from turntable.")
     return dict(name=name,kind="cube",height=.05,rotation=predicted_rotation,grasp_z_offset=.003)

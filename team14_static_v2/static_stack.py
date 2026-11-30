@@ -2,7 +2,8 @@
 import numpy as np
 from kinematics.calculateFK import FK
 from kinematics.IK_position_null import IK
-from static_pick import VIEW, grasp_rotation, move, solve, width_mm
+from static_pick import VIEW, grasp_rotation, move, solve
+from gripper import grasp_block, holding, open_fingers, width_mm
 
 
 def scan(arm, detector, fk, rospy, clock):
@@ -100,9 +101,8 @@ def place_dynamic(arm,detector,fk,ik,rospy,clock,team,held,deadline=None):
         go(arm,fk,ik,dest+[0.,0.,clearance],rotation)
     if deadline is not None and deadline - clock() < 4:
         raise RuntimeError("Placement window expired before release; keeping the gripper closed.")
-    arm.open_gripper()
-    rospy.sleep(.30)
-    if not np.isfinite(width_mm(arm)) or width_mm(arm) < 66:
+    opened = open_fingers(arm, rospy, clock)
+    if not np.isfinite(opened) or opened < 66:
         raise RuntimeError("Open command not confirmed.")
     go(arm,fk,ik,dest+[0.,0.,approach_height],rotation)
     after=capture(arm,detector,fk,ik,rospy,clock,team,True)
@@ -130,7 +130,7 @@ def run_static(stage,team,arm,detector,rospy,clock,confirm=input,deadline=None):
         width=width_mm(arm)
         ee = fk.forward(arm.get_positions())[1]
         over_source = np.max(np.abs(ee[:2,3] - source)) < .14
-        if not (38 <= width <= 65 and over_source and .307 < ee[2,3] < .38 and ee[2,2] < -.94):
+        if not (holding(width) and over_source and .307 < ee[2,3] < .38 and ee[2,2] < -.94):
             return dict(placed=0,empty=False,tower=top,reason="expected lifted upper cube at source not confirmed")
         held=dict(name="cube4_static",height=.05,grasp_z_offset=.003)
         result=place_dynamic(arm,detector,fk,ik,rospy,clock,team,held,getattr(arm,"deadline",deadline))
@@ -139,9 +139,9 @@ def run_static(stage,team,arm,detector,rospy,clock,confirm=input,deadline=None):
         placed+=1; done.add(held["name"]); top=result["tower"]
     else:
         width = width_mm(arm)
-        if not np.isfinite(width) or 38<=width<=65:
+        if not np.isfinite(width) or holding(width):
             return dict(placed=0,tower=top,empty=False,reason="start requires empty fingers")
-        arm.open_gripper()
+        open_fingers(arm,rospy,clock)
     while len(done)<4 and not rospy.is_shutdown():
         if deadline is not None and deadline-clock()<18:
             break
@@ -168,16 +168,15 @@ def run_static(stage,team,arm,detector,rospy,clock,confirm=input,deadline=None):
         xyz=observed[:3,3]
         for dz in (.05,.003):
             go(arm,fk,ik,xyz+[0,0,dz],rotation)
-        arm.close_gripper(); rospy.sleep(.3)
-        width=width_mm(arm)
+        width=grasp_block(arm,rospy,clock)
         if not np.isfinite(width):
             return dict(placed=placed,empty=False,tower=top,reason="unknown finger width")
-        if not 38<=width<=65:
-            arm.open_gripper()
+        if not holding(width):
+            open_fingers(arm,rospy,clock)
             go(arm,fk,ik,xyz+[0,0,.12],rotation)
             break
         go(arm,fk,ik,xyz+[0,0,.088],rotation)
-        if not 38<=width_mm(arm)<=65:
+        if not holding(width_mm(arm)):
             return dict(placed=placed,empty=False,tower=top,reason="possible slip")
         result=place_dynamic(arm,detector,fk,ik,rospy,clock,team,dict(name=n,height=.05,grasp_z_offset=.003),getattr(arm,"deadline",deadline))
         placed+=result["placed"];top=result["tower"]

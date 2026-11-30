@@ -86,6 +86,13 @@ class TrackedArm:
         self.trial.event("closed", gripper=self.get_gripper_state())
         return result
 
+    def exec_gripper_cmd(self, pos, force=None):
+        self.check_time(1.0)
+        self.trial.event("gripper_requested", width=pos, force=force)
+        result = self.arm.exec_gripper_cmd(pos, force)
+        self.trial.event("gripper_done", result=result, gripper=self.get_gripper_state())
+        return result
+
 
 class TrackedDetector:
     def __init__(self, detector, trial):
