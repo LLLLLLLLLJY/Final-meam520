@@ -1,10 +1,11 @@
-# Fixes on branch `zhao/sim-fixes`
+# Fixes on branch `gxzhao`
 
 Changes to the Team 14 final-project code found by running it in the course Gazebo
 (`final.launch`, red) with ground-truth recording. Every fix is meant for both Gazebo and the
 real Panda; where a hardware behavior is assumed rather than tested, it says so.
 
-Evidence lives in the MEAM5200 repo under `runs/` (one directory per test, with `summary.md`).
+Evidence lives in Gaoxiang's private course repo under `runs/` (one directory per test, with
+`summary.md`; not shared here, ask for any run named below).
 Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-match1`
 (1750 points, turntable not spinning) and `runs/20261130-2225_mac-m5_final-match2`
 (1000 points, 2 static blocks, 0 dynamic). Scores follow the handout's 25 mm altitude steps.
