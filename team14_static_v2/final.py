@@ -13,7 +13,7 @@ STAGES = ("match", "match-held", "stack", "stack-held", "cycle", "place-held",
           "dynamic", "observe", "pregrasp", "pick", "observe-goal")
 
 
-def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks=4):
+def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks=3):
     from static_stack import run_static, place_dynamic
     from dynamic_pick import pick_dynamic
 
@@ -89,10 +89,11 @@ def main(competition=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", nargs="?", choices=STAGES, default="match")
     parser.add_argument("--hardware", action="store_true", help="use the course hardware in a lab session")
-    parser.add_argument("--static-blocks", type=int, choices=range(0, 5), default=4,
-                        help="static blocks to stack before the turntable phase (0..4, default 4); "
-                             "4 static blocks take about 140 s, which leaves no turntable attempt "
-                             "in a 180 s match")
+    parser.add_argument("--static-blocks", type=int, choices=range(0, 5), default=3,
+                        help="static blocks to stack before the turntable phase (0..4, default 3): "
+                             "3 take about 100 s and leave one turntable attempt (a cube on level "
+                             "4 scores 3500 against 1750 for a 4th static block); 4 take about "
+                             "140 s and leave none in a 180 s match")
     parser.add_argument("--gripper", choices=("course", "width"), default="course",
                         help="course (default): only open_gripper()/close_gripper(), as the handout "
                              "(3.2) allows; width: exec_gripper_cmd open width and grasp force, "

@@ -55,6 +55,8 @@ class Trial:
         if not hasattr(self, "_lock"):
             self._lock = threading.Lock()
         with self._lock:
+            if self.stream.closed:   # a helper thread finishing after the run ended
+                return
             self.stream.write(line)
             self.stream.flush()
 

@@ -157,7 +157,12 @@ runs before `final-show1` used the `width` version, including the 4750-point sta
   about 26 s to place). `final.py --static-blocks 3` stops after 3 static blocks so the turntable
   gets about 70 s. My estimate: a dynamic cube on level 4 scores 3500 against 1750 for the 4th
   static cube, so `--static-blocks 3` pays off if a turntable attempt succeeds more than half the
-  time. Measure that rate with `final.py dynamic` before changing the default (still 4).
+  time.
+- **Decision (2026-12-01): default `--static-blocks 3`.** With the turntable code of fix 9 every
+  attempt so far picked its cube (4 of 4: `final-dyn6` 2/2, `final-show1` 1/1, `final-show2` 1/1);
+  a small sample, but well above the 50 % break-even. Both full matches with 3 static blocks then
+  the turntable scored **6500** (`runs/20261201-0345_mac-m5_final-show1`,
+  `runs/20261201-0354_mac-m5_final-show2`) against 4750 for 4 static blocks.
 - **Result.** `runs/20261130-2244_mac-m5_final-stack1` (static only, fresh scene): all 4 static
   blocks on one tower in 140 s, ground-truth score **4750**; 33 moves (8.25 per block), about
   33 s per block (was about 50 s); gripper 2.9 s in total (was 35 s). Baseline whole matches:
@@ -223,21 +228,38 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   descent profile behind the 1.0 s pad lead, and the gripper reaching 79 mm open. On the real
   gripper the jaws may square a yawed cube, which only helps.
 
+## Results so far (Gazebo, red, ground truth)
+
+| Run | Code | Score |
+|---|---|---|
+| `final-match1`, `final-match2` | as shared (`498b53d`) | 1750, 1000 |
+| `final-stack1` | static fixes, static only, `width` gripper | 4750 (4 static) |
+| `final-match3` | static fixes + untested turntable, 4 static | 4750 (0 turntable attempts) |
+| `final-dyn6` | fix 9, turntable only, `width` gripper | 2000 (2 of 2 picks) |
+| `final-show1`, `final-show2` | `8881e9e`, 3 static + turntable, `course` gripper | **6500**, **6500** |
+
+Video of `final-show2`, cropped and sped up to sim time (x1.83):
+`final_project/media/team14_gazebo_match_6500_realtime.mp4` in the MEAM5200 repo.
+
 ## Open items
 
-- Run the rewritten turntable code (fix 5) in Gazebo: `final.py dynamic` on fresh scenes, then
-  full matches with `--static-blocks 4` and `3`; pick the default from the measured rates.
+- Rules: ask on Ed whether `exec_gripper_cmd` is allowed (`--gripper width`); until then the
+  default `--gripper course` uses only `open_gripper()` / `close_gripper()`.
+- More turntable trials for a real success rate (4 of 4 is a small sample), including cubes near
+  45 deg yaw and a faster turntable.
 - Blue side: everything above was tested as red only. Mirrored poses are computed, not tested.
-- Hardware, first lab slot: grasp width with and without a block (fix 2), rectangle pose axis and
-  names from the real vision node (fix 6), real camera coverage from the watch pose (fix 5).
+- Hardware, first lab slot: grasp width with and without a block and whether `close_gripper()`
+  holds a block through a lift (fix 2), rectangle pose axis and names from the real vision node
+  (fix 6), real camera coverage from the watch pose (fix 5), the move-time law and the descent
+  profile behind the turntable timing (fix 9).
 - Ed question for the staff: `vision_cb` ignores the new `type` field and cube/rectangle indices
   collide in block names on hardware (fix 6).
 
 ## 中文摘要
 
-- 在 Gazebo 里用真值录制跑了队友原版代码两场：1750 分和 1000 分，都只放上 2 个静态块，动态块 0 个。
-- 夹爪（第 1、2 条）：原来每次开合都要等满 5 秒超时（一场里占 24% 的时间），而且夹紧时不带力。现在张到 79 mm 并检查张开宽度，夹紧改用 47 mm、50 N 的 grasp 动作；仿真和真机都适用，真机上的宽度需要在第一次上机时核对。
-- 静态阶段（第 3、4、6、7、8 条）：出错不再直接结束比赛；去掉了 round(z/0.018) 取整导致的抓取顺序随机；长方块改为按几何关系识别，并按平台分别读取长轴方向（仿真是 x 轴，真机是 z 轴）；每块的移动次数从 12-13 次降到 8 次；换列阈值改为 0.425 m。
-- 结果：只跑静态阶段时，4 个静态块全部叠成一座塔，4750 分，用时 140 秒。
-- 转盘（第 5 条）：原来的观察位置看不到能抓的方块。新代码换了观察姿态，覆盖抓取点前后约 ±60°，拟合统一的转速，并用实测的移动时间来选目标方块。这部分还没有在仿真里跑过。
-- 待定：4 个静态块做完后剩下的时间不够抓一次转盘，要先测出转盘的成功率，再决定是否改成 `--static-blocks 3`。
+- 在 Gazebo 里用真值录制测试。队友原版代码跑了两场：1750 分和 1000 分，都只放上 2 个静态块，转盘 0 块。
+- 规则：手册 3.2 只允许 `open_gripper()` / `close_gripper()` 控制夹爪。现在默认只用这两个（`--gripper course`），放在后台线程里执行，靠实测手指宽度判断开合完成；`exec_gripper_cmd` 版本留作 `--gripper width`，等 Ed 上确认。
+- 静态阶段：出错不再结束比赛；抓取顺序不再受取整噪声影响；长方块按几何识别；每块移动从 12-13 次降到 8 次；换列阈值改为 0.425 m。只跑静态时 4 块叠成一座塔，4750 分。
+- 转盘：观察姿态能看到抓取点前后约 ±60°；按课程的移动时间公式预测每一步；手指对齐方块的面，并把下降时机对准方块到达的时刻（斜 45° 的方块只有约 1 秒窗口）；悬停高度降到 9.5 cm，因为关节空间直线下降在笛卡尔空间是弯的；悬停时用相机单独拟合这块方块的速度；看不到合适的方块就原地等。
+- 结果：新转盘代码 4 次尝试 4 次抓到。先叠 3 块静态再抓转盘的完整比赛两场都是 6500 分（转盘方块在第 4 层值 3500 分），所以默认改为 `--static-blocks 3`。
+- 待办：Ed 上问夹爪调用；更多转盘试验；蓝方未测；第一次上机核对夹爪、视觉和移动时间。
