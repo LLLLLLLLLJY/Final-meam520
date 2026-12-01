@@ -1,12 +1,24 @@
 """Capture only values provided by the course interfaces and match routine."""
 import json
 import math
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
+
+# Panda joint velocity limits (rad/s), /robot_config/joint_config/joint_velocity_limit. The course
+# move (franka_interface ArmInterface.move_to_joint_positions) lasts
+# max_j(max(|dq_j| / v_j, 0.5)) / speed_ratio, plus settling and a 0.5 s pause.
+JOINT_VELOCITY = np.array([2.175, 2.175, 2.175, 2.175, 2.61, 2.61, 2.61])
+
+
+def joint_step(q_from, q_to):
+    """Largest joint distance of a move in seconds at full joint speed."""
+    dq = np.abs(np.asarray(q_to, float).reshape(7) - np.asarray(q_from, float).reshape(7))
+    return float(np.max(dq / JOINT_VELOCITY))
 
 
 def plain(v):
@@ -38,8 +50,13 @@ class Trial:
     def event(self, kind, **data):
         row = dict(event=kind, elapsed_ros_s=self.clock()-self.start,
                    elapsed_wall_s=time.monotonic()-self.wall, **data)
-        self.stream.write(json.dumps(plain(row), allow_nan=False) + "\n")
-        self.stream.flush()
+        line = json.dumps(plain(row), allow_nan=False) + "\n"
+        # Gripper calls run in helper threads (gripper.py), so writes are serialized.
+        if not hasattr(self, "_lock"):
+            self._lock = threading.Lock()
+        with self._lock:
+            self.stream.write(line)
+            self.stream.flush()
 
     def finish(self, status, details):
         result = dict(self.meta, status=status, details=details,
@@ -68,10 +85,13 @@ class TrackedArm:
     def safe_move_to_position(self, q, *args, **kwargs):
         self.check_time(4.0)
         self.trial.event("move_begin", target_q=q)
+        step = joint_step(self.get_positions(), q)
         start = self.trial.clock()
         result = self.arm.safe_move_to_position(q, *args, **kwargs)
-        # Move durations feed the turntable timing (dynamic_pick.move_time).
-        self.move_durations = getattr(self, "move_durations", [])[-9:] + [self.trial.clock() - start]
+        duration = self.trial.clock() - start
+        # Move durations feed the time budget and the turntable timing (dynamic_pick).
+        self.move_durations = getattr(self, "move_durations", [])[-9:] + [duration]
+        self.move_log = getattr(self, "move_log", [])[-19:] + [(step, duration)]
         self.trial.event("move_end", measured_q=self.get_positions())
         return result
 

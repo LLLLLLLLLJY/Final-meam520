@@ -93,9 +93,15 @@ def main(competition=False):
                         help="static blocks to stack before the turntable phase (0..4, default 4); "
                              "4 static blocks take about 140 s, which leaves no turntable attempt "
                              "in a 180 s match")
+    parser.add_argument("--gripper", choices=("course", "width"), default="course",
+                        help="course (default): only open_gripper()/close_gripper(), as the handout "
+                             "(3.2) allows; width: exec_gripper_cmd open width and grasp force, "
+                             "only if the course staff confirm it is allowed")
     parser.add_argument("--seconds", type=int, choices=range(30, 301), metavar="30..300", default=180,
                         help="planning time budget in ROS seconds; default qualification is 180")
     args = parser.parse_args(rospy.myargv()[1:])
+    import gripper
+    gripper.MODE = args.gripper
     rospy.init_node("team14_final", anonymous=True)
     team = rospy.get_param("team", "")
     if team not in ("red", "blue"):
@@ -112,7 +118,7 @@ def main(competition=False):
     input(msg + " Press ENTER to START: ")
     # The clock, perception, scoring decisions and all moves start after ENTER.
     trial = Trial(dict(team=team, stage=args.stage, environment=mode, budget_s=args.seconds,
-                       static_blocks=args.static_blocks),
+                       static_blocks=args.static_blocks, gripper=args.gripper),
                   time_in_seconds)
     deadline = trial.start + args.seconds
     arm = TrackedArm(arm_real, trial, deadline, rospy)

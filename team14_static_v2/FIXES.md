@@ -9,6 +9,14 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
 (1750 points, turntable not spinning) and `runs/20261130-2225_mac-m5_final-match2`
 (1000 points, 2 static blocks, 0 dynamic). Scores follow the handout's 25 mm altitude steps.
 
+**Rules note (2026-12-01).** Handout section 3.2: the only robot commands allowed are
+`safe_move_to_position`, `safe_set_joint_positions_velocities`, `safe_move_to_touch`, and
+`open_gripper()` / `close_gripper()`. Fixes 1 and 2 first used `exec_gripper_cmd`, which is not on
+that list. The default is now `--gripper course` (only `open_gripper()` / `close_gripper()`, each
+run in a helper thread while the measured finger width decides when to go on; see fixes 1-2).
+`--gripper width` keeps the `exec_gripper_cmd` version for if the staff confirm it on Ed. All
+runs before `final-show1` used the `width` version, including the 4750-point static run.
+
 ## 1. Opening the gripper waited 5 s every time
 
 - **Problem.** `ArmController.open_gripper()` commands `0.99 * MAX_WIDTH`. In this interface
@@ -17,9 +25,10 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
 - **Evidence.** Both baselines: every open took exactly 5.0 s; 7 gripper actions = 35 s, 24 % of
   the match. `final_project/tools/gripper_timing.py`: `open_gripper()` 5.00 s even when already
   open, `exec_gripper_cmd(0.08)` 0.00 s.
-- **Fix.** `gripper.open_fingers()`: command 79 mm (the physical maximum) and poll the measured
-  width until it is at least 70 mm, at most 2 s (Gazebo reports success while the fingers are
-  still moving).
+- **Fix.** `gripper.open_fingers()` polls the measured width until it is at least 70 mm (at most
+  2.5 s) instead of waiting for the action. `--gripper course` (default): `open_gripper()` runs in
+  a helper thread, its 5 s action timeout ends in the background. `--gripper width`: command
+  79 mm (the physical maximum) with `exec_gripper_cmd`.
 - **Hardware.** 79 mm is inside the real hand's range, so the command is valid there too; asking
   for 198 mm on the real hand is out of range.
 - **Result.** Single cycle test `runs/20261130-2235_mac-m5_final-cycle1`: opens took 0.9 s and 0.2 s.
@@ -30,8 +39,13 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
   fingers stall before the target, so the move cannot complete (5 s timeout in Gazebo). On the
   real hand a stalled move is a failed move and does not hold the block with a set force; the
   course docstring says good grasping needs a force.
-- **Fix.** `gripper.grasp_block()`: `exec_gripper_cmd(0.047, 50)` (the grasp action), then wait
-  until the width settles. The holding window is now 48.5-56 mm (was 38-65 mm).
+- **Fix.** `gripper.grasp_block()` waits until the measured width settles instead of waiting for
+  the action. `--gripper course` (default): `close_gripper()` in a helper thread (it keeps
+  squeezing until its action ends); holding window 40-56 mm, an empty close goes to 0 mm.
+  `--gripper width`: `exec_gripper_cmd(0.047, 50)` (the grasp action); holding window
+  48.5-56 mm (was 38-65 mm).
+- **Hardware, course mode.** Whether `close_gripper()` (a move to 0 mm, no force) holds a block
+  firmly on the real hand is not known here; check the width and a lift at the first lab slot.
 - **Why 47 mm.** The real grasp action reports success within +-5 mm of the target, so a 50 mm
   block (42-52 mm) counts as grasped and the force is held. Gazebo's gripper is a position
   controller that ignores force and stops at the target, so an empty gripper ends at 47 mm; the
@@ -77,7 +91,8 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
 - **Evidence.** `runs/20261130-2225_mac-m5_final-match2`: both attempts saw no candidate while
   the next cubes were 18.6 s and 15.7 s away, out of view. The team's angle and speed estimates
   themselves agreed with ground truth.
-- **Status: written, not yet run in Gazebo** (the VM went down before the first test).
+- **Status:** run in Gazebo on 2026-12-01; the first runs found the timing and grasp problems
+  in fix 9, which replaces the intercept described below.
 - **Fix.** `dynamic_pick.py` rewritten around three steps.
   - Watch from a raised pose turned 90 deg (tool y, the wide image axis, along base x): at
     (0, 0.70, 0.50) the Gazebo camera sees the ring from -150 to -30 deg, i.e. +-60 deg around
@@ -154,6 +169,59 @@ Baselines with the code as shared (`498b53d`): `runs/20261130-2221_mac-m5_final-
   level is 0.45 m, 2 mm away, so measurement noise decided between stacking a sixth block and
   switching columns.
 - **Fix.** Switch at 0.425 m, halfway between the 0.40 and 0.45 levels.
+
+## 9. Turntable intercept: timing, finger orientation, waiting
+
+Found in the first Gazebo runs of fix 5 (2026-12-01, red, fresh scenes, ground truth from
+`/gazebo/model_states` and `/joint_states`; `analyze_match.py` now prints where the target cube
+really was at the planned arrival, at the end of the descent and at the grasp).
+
+- **9a. Move time was a median of unlike moves.** The descent was started one "measured move"
+  before the cube's arrival, the median of the last moves. Those included two 5.7 s wrist turns,
+  while the descent itself took 3.6-4.0 s, so the fingers came down 2 s early, onto the cube
+  (`runs/20261201-0254_mac-m5_final-dyn1`: cube lifted 9 mm and pushed 10 mm, then
+  "Commanded pose was not reached"). The course move lasts
+  `max_j(max(|dq_j| / v_j, 0.5)) / 0.15` s plus settling (`franka_interface` `arm.py`,
+  `_speed_ratio = 0.15`), i.e. a fixed minimum for any joint step below 0.5 s at full joint speed.
+  **Fix:** `TrackedArm` records each move's joint step with its duration; `predict_move` uses the
+  median of this run's short moves plus `(step - 0.5) / 0.15` for long ones (checked against the
+  logs: 3.61 s predicted vs 3.5-3.7 s for short moves, 5.59 vs 5.66 s for the wrist turn).
+- **9b. Face-aligned fingers stand in the cube's path.** A cube's faces are at a random angle
+  (here -42 to +25 deg) to the turntable radius. With the closing axis along a face normal, one
+  pad is in the swept path unless the faces are radial, so early fingers land on the cube.
+  Closing radially instead never touches the path (open pads at +-39.5 mm, a cube sweeps at most
+  +-35.4 mm), but in Gazebo the jaws do not square a yawed cube: 18 deg stayed 15 deg, 42 deg did
+  not turn and jammed at 71.7 mm (`runs/20261201-0310_mac-m5_final-dyn3`, widths 56.7, 56.0,
+  71.7 mm, all rejected). **Fix:** fingers aligned to the faces again, with the descent timed:
+  an aligned pad meets a face once the cube is more than `GAP / |sin psi|` along its path from the
+  centre, the pads are below cube-top height for about the last 1.0 s of the descent, and that
+  interval plus the 0.5 s of closing is centred on the arrival (the descent ends 0.25 s after
+  it). `GAP` is 7.5 mm: 14.5 mm open clearance less 3 mm path bend, 2 mm radius error and 2 mm for
+  the cube's size and pose. Every yaw keeps at least 0.35 s of slack each side at 0.041 rad/s;
+  a cube with less (faster turntable) is skipped.
+- **9c. The descent bends.** The descent is a straight line in joint space. From 0.15 m above the
+  grasp the hand is 5.4 mm off the vertical in the last 35 mm (FK of the IK pair), about 10 mm in
+  Gazebo, and a pad landed on a cube's top (`runs/20261201-0325_mac-m5_final-dyn5`, second
+  attempt). From 0.095 m it is 2.3-3.0 mm (0.07 m: 1.3-1.5 mm). **Fix:** hover at 0.095 m (0.07 m
+  if unreachable).
+- **9d. One speed for all blocks.** The turntable's speed drifts by a few per cent within a match
+  (0.040-0.043 rad/s in one run) and a cube can slip on it (one ran 8 % slow,
+  `runs/20261201-0302_mac-m5_final-dyn2`); with the watch-pose speed the planned arrival was
+  1.4 s early. **Fix:** from the hover, the camera on the upstream side (it sees the cube about
+  10 s ahead) tracks the target, fits its own angular speed once the track spans 3 s, and
+  updates the arrival until 0.6 s before the descent. Was: updates over 3 s were rejected, which
+  kept a gate 3.4 s late once (`runs/20261201-0320_mac-m5_final-dyn4`).
+- **9e. Waiting.** With no reachable cube in view the attempt ended and the arm went round
+  again. **Fix:** stay at the watch pose and keep tracking (up to 40 s) until a cube's arrival
+  leaves time for the two moves; ignore arrivals more than 35 s away (a cube that has just passed
+  is predicted a full turn ahead, seconds off, and once blocked the arm for 130 s). Another
+  tracked block that would pass under the open pads during the intercept rules a cube out.
+- **9f.** After a good grasp the arm no longer rises to the hover first; `place_dynamic` lifts
+  and checks for a slip (one move saved).
+- **Hardware.** Nothing here reads Gazebo state. Assumed and to check at the first lab slot: the
+  same 0.15 speed ratio and minimum move time (the median adapts, the slope does not), the
+  descent profile behind the 1.0 s pad lead, and the gripper reaching 79 mm open. On the real
+  gripper the jaws may square a yawed cube, which only helps.
 
 ## Open items
 
