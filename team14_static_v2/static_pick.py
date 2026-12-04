@@ -2,6 +2,7 @@
 import numpy as np
 from kinematics.calculateFK import FK
 from kinematics.IK_position_null import IK
+from gripper import grasp_block, holding, open_fingers, width_mm  # noqa: F401 (width_mm re-exported)
 
 
 VIEW = np.array([-0.1036, -0.0450, -0.2051, -1.7048, -0.0092, 1.6607, 0.4778])
@@ -47,11 +48,6 @@ def move(arm, q):
     return measured
 
 
-def width_mm(arm):
-    fingers = np.asarray(arm.get_gripper_state().get("position", []))
-    return float(fingers.sum() * 1000) if fingers.size == 2 else float("nan")
-
-
 def observe(arm, detector, fk, rospy, clock):
     _, base_ee = fk.forward(arm.get_positions())
     base_camera = base_ee @ detector.get_H_ee_camera()
@@ -86,7 +82,7 @@ def run_debug(stage, team, arm, detector, rospy, time_in_seconds):
     _, ee = fk.forward(q)
     pre_xyz = xyz + [0.0, 0.0, 0.120]
     pre = solve(ik, q, ee[:3, :3], pre_xyz)
-    arm.open_gripper()
+    open_fingers(arm, rospy, time_in_seconds)
     q = move(arm, pre)
     reached = fk.forward(q)[1][:3, 3]
     error_mm = float(np.linalg.norm(reached - pre_xyz) * 1000)
@@ -111,18 +107,16 @@ def run_debug(stage, team, arm, detector, rospy, time_in_seconds):
     for q in goals[:3]:
         move(arm, q)
 
-    arm.close_gripper()
-    rospy.sleep(0.5)
-    width = width_mm(arm)
+    width = grasp_block(arm, rospy, time_in_seconds)
     print("Width after close (mm):", round(width, 1), flush=True)
-    if 38 <= width <= 65:
+    if holding(width):
         move(arm, goals[3])
         rospy.sleep(0.5)
         print("Width after lift (mm):", round(width_mm(arm), 1))
         print("Check whether only the upper cube rose with the gripper.")
         return {"name": name, "grasp_width_mm": width, "postlift_width_mm": width_mm(arm)}
     else:
-        arm.open_gripper()
+        open_fingers(arm, rospy, time_in_seconds)
         move(arm, goals[1])
         move(arm, goals[0])
         print("Unexpected width. Returned to pre-grasp pose.")
