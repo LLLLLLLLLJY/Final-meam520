@@ -229,7 +229,153 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   descent profile behind the 1.0 s pad lead, and the gripper reaching 79 mm open. On the real
   gripper the jaws may square a yawed cube, which only helps.
 
-## Results so far (Gazebo, red, ground truth)
+## 10. What only held in Gazebo (first lab slot, 2026-12-07)
+
+- **Problem.** On the robot the camera stops seeing a block as the gripper comes close, so a
+  grasp that waits for a close view never happens (teammate's report from the first lab slot).
+  The code had more of the same kind: places where it relied on something Gazebo gives and the
+  robot does not. There is one lab slot left and nothing can be measured before it, so none of
+  the fixes below uses a number measured or guessed for the robot.
+- **What the course files say about the robot's camera** (read, not measured):
+  `config/calibration_camera{1,3,4}.yaml` give 800 x 448 px with f = 611-630 px, i.e. about
+  65 x 39 deg, against 78 x 49 deg in Gazebo (`franka_panda.xacro`); `core/interfaces.py` mounts
+  it 30 mm (red) or 60 mm (blue) beside the tool point, 42 mm in Gazebo. From the old pre-grasp
+  (tool 12 cm above the block) the block's tag then needs 54 mm (red) or 84 mm (blue) of image
+  half-width and has 52 or 58 mm: outside the picture on both robots, inside it in Gazebo.
+- **10a. The grasp no longer needs a close view** (`static_stack.pick_static`). The source scan
+  gives the grasp position. On the way down the camera, not the tool, is put straight above the
+  block (`perception.look_position`, from `get_H_ee_camera()`), 0.20 m from its top face; if the
+  block is seen there its position and yaw replace the scan's, otherwise the scan's are used
+  and the arm goes down anyway. Was: `RuntimeError("Block not confirmed from the pre-grasp
+  view")`, two tries, block skipped.
+- **10b. Scan poses put the camera, not the tool, over the platform** (`capture`). From the old
+  fixed source pose the robots' cameras miss a 25 mm (red) or 40 mm (blue) strip of the static
+  platform. Both scan poses are now computed from the camera mount, 0.48 m above the surface.
+  If that view shows nothing to pick while blocks should be left (the platform starts with 4),
+  four views beside the center are tried before the static phase ends.
+- **10c. A block is a place, not a name** (`perception.group`, `Spots`, `GoalBook`,
+  `dynamic_pick.track_key`). `vision_cb` names every block `cube<index>_...`, so a cube and a
+  rectangle of the same index share a name on the robot. The old scan dropped both ("ambiguous
+  name"); the old bookkeeping would have taken the rectangle for the cube already moved, left
+  the tower's rectangle out as "the block in the gripper", and mixed two turntable blocks into
+  one track. Detections are now clustered in space; tries, rectangles, the released block and
+  the tower top are remembered by position; the block in the gripper is the detection at the
+  tool point; a turntable detection continues the track it is next to.
+- **10d. Heights come from the 50 mm layers**, not from the measured z (`perception.snap_z`):
+  grasp height, tower support and release height. The handout (3.3) names the table height as a
+  prior; a tag's depth is its noisiest coordinate, and a block set down 1 cm low presses into
+  the tower. The turntable grasp height is the turntable's.
+- **10e. Orientation is one yaw angle modulo 90 deg**, averaged over the frames whose pose is a
+  block lying on a face (`perception.flat_yaw`, `summarize`); frames with a tilted pose (a
+  flipped tag solution) do not count. Was: the last frame's rotation.
+- **10f. The descent is checked before it is made** (`static_stack.descend`). A course move is a
+  straight line in joint space; coming down from the close look it drifts up to 5.6 mm along
+  the closing axis in its last 22 mm with the blue mount (2.8 mm in Gazebo). The path is run
+  through FK first and a waypoint 4 cm above the block is added when the drift exceeds 3 mm.
+- **10g. The tower stands in the middle of the goal platform**, and where the platform is, is
+  an open question. The handout (1.2) puts the goal 0.731 m from the world x axis, 0.259 m from
+  the robot, and the code stacked at x - 50 mm, y = 0.259. `final.world` puts the goal platform
+  0.169 m from the robot (mirror of the static platform), so in Gazebo the tower stood 10 mm
+  from the platform's edge. Now: columns at the center and 85 mm beyond it; y = 0.169 in Gazebo;
+  on hardware y = 0.214, where a block is at least 55 mm inside the platform under either
+  description; `--goal-y` sets it once someone has seen the table.
+- **10h. Turntable: decide at the watch pose, as late as possible** (`pick_dynamic`). Was: leave
+  for the hover as soon as a cube was chosen (up to 35 s ahead) and let the hover camera
+  correct the arrival. From the hover the robots' cameras see the cube for its last few cm or
+  not at all. Now the arm stays at the watch pose, where the camera looks straight down on the
+  intercept, refitting every pass, and leaves when the two moves plus 1.5 s are all that is
+  left: the arrival is predicted about 10 s ahead instead of up to 35. A hover view, when there
+  is one, still replaces the prediction (the cube is recognised by its circle and arrival
+  time, not its name).
+- **10i. Turntable fit that survives noise** (`robust_line`, `fit_turntable`, `eta_sigma`).
+  Median-slope start, one trimmed least-squares pass, noise judged by the robust spread (was:
+  one sample 8 mm off dropped the block). A cube tracked 3 s or more gets its own speed at the
+  watch pose (was: only at the hover). Each arrival comes with a standard deviation, and a
+  cube is taken only if the safe interval holds twice that plus 0.3 s; otherwise the arm keeps
+  watching, which shrinks it. A track is fitted over its last 5 s, and over 10 or 20 s only
+  while the longer stretch shows the same speed and radius (`fit_recent`): in `final-h1` a cube
+  slid 10 mm outward over 11 s on the turntable and its whole-track speed read 15 % high, which
+  put the gate 16 mm early; the last 5 s were within 1 %.
+- **10l. The arrival's uncertainty says what the track can support, and how sure the arm has to
+  be depends on the time left** (`eta_sigma`, `pick_dynamic`). The common speed was taken as
+  good to 5 % however short the tracks behind it: in `final-h2` (robot-like camera) a cube was
+  taken 2.4 s after it came into view, on a speed 14 % high, and stood 22 mm short of the tool
+  when the descent ended (it was still grasped, 15 mm off centre). The common speed now carries
+  its standard error from the fits, and the best estimate of the match serves later attempts
+  (`arm.turntable_speed`). The arrival has to fit the safe interval with twice its standard
+  deviation to spare while the match leaves time for another pick and place after this one,
+  and with once when it does not: a qualification match (180 s) leaves the turntable about
+  40 s after three static blocks, and a cube passed over then is a cube not scored.
+- **10j. The cube is at the tool point when the pads meet it** (`close_lag_s`). Centring the
+  pads' whole time at cube height on the arrival left the cube 7 mm past the tool when the
+  fingers had closed (more on a faster turntable). When the cube's yaw leaves room, the closing
+  is now centred on the arrival, so a timing or calibration error has the same 20 mm of pad on
+  either side; a yawed cube keeps the old centring, never more than 8 mm past.
+- **10k. A view that starts too close** (`watch_shifted`). If cubes come into view too late
+  for the two moves (a narrower camera, a faster turntable), the watch pose moves upstream by
+  the distance the cube covers in the missing time, at most 0.10 m, and stays there for the
+  rest of the match.
+- **10m. From a review of the changes above** (read-only reviewer, checked with the repo's FK
+  and IK). (1) With the red robot's camera mount the extra source view 60 mm toward +x has no IK
+  solution, and a scan pose not reached ended the match with a traceback: an extra view is now
+  tried at half its offset and then left out, and an error escaping the static phase leaves
+  the turntable phase running when the fingers are empty (`final.run`). (2) `--goal-y` is
+  limited to 0.14-0.27 m: from 0.28 on the red arm cannot reach the goal scan pose. (3) If the
+  move to the hover overruns so far that the cube has passed, the arrival wrapped a full turn
+  and the arm waited out the match there: now `turntable_passed`, next attempt. (4) A place
+  (`Spots`) is a spot on the platform plus a layer, not a 3D distance with the measured z.
+  (5) A close-look yaw replaces a scan yaw that came from no flat frame, whatever the jump.
+  (6) Static and turntable blocks are told apart by where they are (source platform, turntable
+  ring and height), not by `_static` / `_dynamic` in the name: upstream `getBlockPose.py` as
+  checked in does not show which way the lab's node sets that flag.
+- **10n. A grasp is not judged while the fingers are still closing** (`gripper.grasp_block`).
+  Two width readings 0.1 s apart that agree were taken as the settled width. In `final-h10`
+  they agreed at 57.7 mm, 0.4 s after the close request, with the fingers still moving: "closed
+  on nothing", block released and picked again, 23 s lost and with them the turntable. Closing
+  fingers end on a block or shut, so equal readings wider than a held block (56 mm) now mean
+  wait, up to the same 1.5 s.
+- **10o. The end of the match is not spent waiting** (`final.run`). The turntable phase ends
+  when a pick and place (about 36 s) no longer fits; in five of eleven matches on 2026-12-07 it
+  ended without a cube and the arm stood still for the last 38 s. A static block takes 33 s:
+  with empty fingers the match now goes back to the blocks left on the source platform
+  (`static_after`; `run_static` starts one only if its measured duration fits).
+- **10p. The speed's error is measured by leaving out one stretch of the track at a time**
+  (`slope_spread`, a delete-one-block jackknife over four stretches; `eta_sigma` uses it). In
+  `final-h11` a cube was taken 3 s after it came into view on a speed 28 % high with a stated
+  arrival uncertainty of 0.3 s, and the fingers closed 30 mm from it. Ground truth: the cube
+  moved steadily; four camera samples in a row were 0.45 s late (the arm at rest), which a
+  3 s line fit turns into speed while its residuals stay small. Replayed on that log the
+  uncertainty is now 2.6 s and the cube is passed over; on tracks of 11 s and more it is
+  0.03-0.2 s as before. Errors that last a while (a delay that changes, a cube that slips)
+  are what the robot's camera is likelier to have than Gazebo's.
+- **Test tools.** `robot_like.py` (`final.py --perception robot --robot-like mount=blue,...`)
+  degrades Gazebo's detections toward the robot's: its mount, a tag-based field of view from
+  the course calibration (and narrower), noise, flipped tag poses, dropped frames, a mount
+  calibration error, the robot's names and block axes, delay, and `near` (nothing reported
+  closer than a distance: the teammate's observation). `selftest.py` runs the match logic
+  against a kinematic world with those cameras, without ROS: 31 cases (static stack, the
+  lab-slot debug steps and the turntable, both sides, six cameras, turntable up to 0.09 rad/s),
+  all passing; with the camera
+  blind below 0.30 m the close look sees 0 of 4 blocks and all 4 are still stacked.
+- **Not covered, and still unknown until the lab slot.** The real gripper (fix 2), the real
+  move durations (fix 9), calibration errors beyond about 1 cm, a turntable more than twice as
+  fast as Gazebo's with a camera narrower than calibrated (no attempt is made then), and
+  telling a turntable rectangle from a cube (fix 6). The stated uncertainty of a track
+  shorter than about 1 s is too small (`final-h8`: speed 19 % off against a stated 8.7 %). In
+  Gazebo the cube was 22-26 mm from the tool point at the planned arrival in three matches
+  (h2, h8, h9: short tracks, a cube sliding on the turntable) and was grasped each time; all
+  three cubes were within 17 deg of square to the fingers. (Before 10p; with it, such tracks
+  are passed over.)
+- **Gazebo** (ground truth; `robot-like` is `final.py --perception robot`, runs in the MEAM5200
+  repo under `runs/20261207-*_mac-m5_final-h*`). With the camera that reports nothing closer
+  than 0.30 m, on the blue robot's mount and 20 % narrower than calibrated, the close look saw
+  0 of 3 static blocks in both matches and all 3 were stacked both times: the first lab slot's
+  failure no longer stops a grasp. Full table below: 15 scored 180 s matches, the static
+  stack complete in all of them, a turntable cube in 10. Of the 5 without: no usable cube in the
+  turntable's 40 s (h3, h4, h12), a grasp misread as empty (h10, fixed in 10n), a turntable
+  grasp that missed on a 3 s track (h11, fixed in 10p).
+
+## Results so far (Gazebo, ground truth; red unless marked)
 
 | Run | Code | Score |
 |---|---|---|
@@ -238,6 +384,22 @@ really was at the planned arrival, at the end of the descent and at the grasp).
 | `final-match3` | static fixes + untested turntable, 4 static | 4750 (0 turntable attempts) |
 | `final-dyn6` | fix 9, turntable only, `width` gripper | 2000 (2 of 2 picks) |
 | `final-show1`, `final-show2` | `8881e9e`, 3 static + turntable, `course` gripper | **6500**, **6500** |
+| `final-h1` | section 10 (a-k), Gazebo camera | **6500** (turntable cube 16 mm short at the gate, sliding cube, led to 10i) |
+| `final-h2` | same, robot-like camera: red mount, shared names | **6500** (22 mm short at the gate, led to 10l) |
+| `final-h3` | same, robot-like: blue mount, 20 % narrower, blind below 0.30 m | 3000 (close look 0 of 3, all stacked; no turntable cube) |
+| `final-h4` | same, **blue side**, Gazebo camera | 3000 (no turntable cube in its 40 s) |
+| `final-h5` | 10a-10l, camera of `final-h3` | **6500** (close look 0 of 3; cube 0.8 mm from the tool at the gate) |
+| `final-h7` | 10a-10l, **blue side**, robot-like: blue mount, shared names | **6500** (4.9 mm at the gate) |
+| `final-h8` | 10a-10m, camera of `final-h2` | **6500** (cube taken 0.8 s after it came into view, 22.7 mm short at the gate) |
+| `final-h9` | 10a-10m, **blue side**, Gazebo camera | **6500** (sliding cube, 26.2 mm past at the gate) |
+| `final-h10` | 10a-10m, Gazebo camera | 3000 (first grasp misread as empty, 23 s lost, led to 10n) |
+| `final-h11` | 10a-10n, Gazebo camera | 3000 (turntable grasp missed by 30 mm on a 3 s track, led to 10p; idle end, led to 10o) |
+| `final-h12` | 10a-10n, **blue side**, camera of `final-h3` | 3000 (no turntable cube in its 40 s) |
+| `final-h13` | 10a-10p, Gazebo camera | **6500** (cube at 43 deg yaw, 5.2 mm short at the gate) |
+| `final-h14` | 10a-10p, **blue side**, robot-like: blue mount, shared names | **6500** |
+| `final-h15` | 10a-10p, robot-like: red mount, shared names | **6500** (cube at -38 deg yaw, 5.2 mm short at the gate) |
+| `final-h16` | 10a-10p, Gazebo camera | **6500** (5.4 mm short at the gate) |
+| `final-h17` | 10a-10p, `--static-blocks 1 --seconds 80` to make the turntable phase time out | 1750 (10o: second static block placed after the turntable phase; 250 without) |
 
 Video of `final-show2`, cropped and sped up to sim time (x1.83):
 `final_project/media/team14_gazebo_match_6500_realtime.mp4` in the MEAM5200 repo.
@@ -246,13 +408,16 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
 
 - Rules: ask on Ed whether `exec_gripper_cmd` is allowed (`--gripper width`); until then the
   default `--gripper course` uses only `open_gripper()` / `close_gripper()`.
-- More turntable trials for a real success rate (4 of 4 is a small sample), including cubes near
-  45 deg yaw and a faster turntable.
-- Blue side: everything above was tested as red only. Mirrored poses are computed, not tested.
-- Hardware, first lab slot: grasp width with and without a block and whether `close_gripper()`
-  holds a block through a lift (fix 2), rectangle pose axis and names from the real vision node
-  (fix 6), real camera coverage from the watch pose (fix 5), the move-time law and the descent
-  profile behind the turntable timing (fix 9).
+- The turntable gets about 40 s of a 180 s qualification match after three static blocks: one
+  pick and place, and whether a cube with a usable track and a clear path arrives in it is
+  chance (3 of the 15 matches on 2026-12-07 had none). `--static-blocks 2` would leave time for
+  a second one at the price of the third static block; not tried. With 10o a match without a
+  turntable cube should end with the fourth static block on the tower (4750 instead of 3000);
+  the fall-back ran in an 80 s test (`final-h17`), not yet at the end of a 180 s match.
+- Hardware, last lab slot, in the order of README.txt: `observe` (block count, names, yaw),
+  where the goal platform is (`--goal-y`, fix 10g), `pregrasp` and `pick`, then whether
+  `close_gripper()` holds a block through a lift (fix 2), the move-time law and the descent
+  profile behind the turntable timing (fix 9). Nothing in section 10 was run on a robot.
 - Ed question for the staff: `vision_cb` ignores the new `type` field and cube/rectangle indices
   collide in block names on hardware (fix 6).
 
@@ -263,4 +428,8 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
 - 静态阶段：出错不再结束比赛；抓取顺序不再受取整噪声影响；长方块按几何识别；每块移动从 12-13 次降到 8 次；换列阈值改为 0.425 m。只跑静态时 4 块叠成一座塔，4750 分。
 - 转盘：观察姿态能看到抓取点前后约 ±60°；按课程的移动时间公式预测每一步；手指对齐方块的面，并把下降时机对准方块到达的时刻（斜 45° 的方块只有约 1 秒窗口）；悬停高度降到 9.5 cm，因为关节空间直线下降在笛卡尔空间是弯的；悬停时用相机单独拟合这块方块的速度；看不到合适的方块就原地等。
 - 结果：新转盘代码 4 次尝试 4 次抓到。先叠 3 块静态再抓转盘的完整比赛两场都是 6500 分（转盘方块在第 4 层值 3500 分），所以默认改为 `--static-blocks 3`。
-- 待办：Ed 上问夹爪调用；更多转盘试验；蓝方未测；第一次上机核对夹爪、视觉和移动时间。
+- 第一次上机（12/7）暴露的问题：真机相机在夹爪靠近时看不到方块，旧代码看不到就不抓。第 10 节把所有“只在 Gazebo 成立”的假设都改掉，而且不使用任何猜测的真机数值：抓取位置来自远处扫描，近看只是锦上添花；扫描姿态按相机安装位计算；方块按位置而不是名字识别；高度取 50 mm 的层；朝向只用一个偏航角；下降前先用正运动学自检；塔叠在目标平台中央（平台位置手册和仿真不一致，真机默认取两者都安全的 0.214 m，可用 `--goal-y` 改）。
+- 转盘：在观察位尽量晚做决定（提前约 10 秒预测，原来最多 35 秒）；拟合抗噪声，只在速度一致时使用更长的轨迹；到达时间带不确定度，时间只够抓最后一块时把要求从 2 倍标准差放宽到 1 倍。
+- 12/7 的 Gazebo 结果（15 场 180 秒比赛）：静态 3 块每场都叠好；10 场拿到转盘方块 6500 分，包括红蓝方的模拟真机相机（窄视场、噪声、重名、近处全盲）；5 场 3000 分，其中 3 场是转盘 40 秒内没有可抓的方块，2 场暴露了问题并已修（夹爪合拢途中被误判为抓空；只跟踪 3 秒就出手导致偏 30 mm）。离线自测 31 例全过。
+- 转盘阶段结束而手里是空的时候，剩余时间回去叠源平台上剩下的静态块，不再站着等（80 秒短测试里验证过，180 秒比赛末尾还没遇到）。
+- 待办：Ed 上问夹爪调用；最后一次上机按 README.txt 的顺序核对（observe、目标平台位置、pregrasp、pick、夹爪、移动时间）；第 10 节的改动都没有在真机上跑过。

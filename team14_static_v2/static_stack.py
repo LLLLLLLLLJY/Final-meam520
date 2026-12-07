@@ -2,22 +2,55 @@
 
 One static block costs 8 arm moves (each ArmController move takes about 3.6 s regardless of
 length, so the count is what matters):
-  source view + scan -> pre-grasp + close scan -> grasp pose -> grasp -> lift to transfer height
+  source view + scan -> close look (camera over the block) -> grasp pose -> grasp -> lift
   -> goal view + scan (also the transfer waypoint) -> 35 mm above the tower top -> place
   -> release -> 70 mm vertical retreat.
 A placement is verified by the next goal scan (the next block's transfer, a dynamic placement,
 or the final check), so no move is spent only on verification. See FIXES.md 3, 4, 6, 7, 8.
+
+The grasp never depends on seeing the block from close by: the source scan already gives a
+grasp position, and the close look only refines it when it does see the block (FIXES.md 10).
+Blocks are told apart by where they are, not by name, and heights come from the 50 mm layers.
 """
 import numpy as np
 from kinematics.calculateFK import FK
 from kinematics.IK_position_null import IK
 from static_pick import VIEW, grasp_rotation, move, solve
 from gripper import grasp_block, holding, open_fingers, width_mm
+from perception import (BLOCK, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,
+                        scan, snap_z)
 
 DOWN = np.diag([1., -1., -1.])   # tool z pointing down, fingers closing along base y
 UPPER_Z = .25        # block centers: .225 on a platform, .275 when resting on another block
 COLUMN_LIMIT = .425  # switch columns at the midpoint between the .40 and .45 support levels
 MAX_TRIES = 2        # attempts per static block before skipping it
+STATIC_BLOCKS = 4    # blocks on the source platform at the start (handout 1.2)
+# Camera distance from a block's top face for the close look. At 0.20 m the 47 mm tag (with its
+# white border) fills a quarter of the real camera's narrow image side, so the look still sees
+# the block when the source scan was 3 cm off; the tool point is then 14-17 cm above the block
+# center, depending on the camera mount.
+LOOK_HEIGHT = .20
+PREGRASP = .12       # tool height above the block center when the close look is unreachable
+# Sideways drift allowed on the way down, of the 14.5 mm between an open pad and the block.
+DESCENT_CUT = .003
+# Camera offsets (m, x and y) tried in turn when the view from above the platform center shows
+# nothing to pick although blocks should be left: a camera narrower than expected.
+EXTRA_VIEWS = ((-.06, 0.), (.06, 0.), (0., -.06), (0., .06))
+# Both scan poses put the camera (not the tool) straight above the platform center, at a height
+# from which the real camera's narrow side (39 deg) still covers the whole 250 mm platform:
+# from the old fixed pose the robots' cameras missed a 25-40 mm strip of it (FIXES.md 10).
+VIEW_CAMERA_Z = .68
+SOURCE_Y = .169      # static platform center, |y| in the base frame (handout 1.2, final.world)
+GOAL_X = .562
+# Goal platform center, |y| in the base frame. The handout (1.2) puts it 0.731 m from the world
+# x axis, i.e. 0.259 m from the robot; final.world puts it at 0.169 m, mirroring the static
+# platform. Gazebo is built from final.world, so 0.169 is the center there. Which one the lab
+# tables follow is not known to us: until someone measures it (final.py --goal-y), 0.214 keeps a
+# block at least 55 mm inside the platform under either description.
+GOAL_Y = {"sim": .169, "hardware": .214}
+# Tower columns as x offsets from the goal center: the middle first, the second one (only when
+# the first reaches COLUMN_LIMIT) 35 mm clear of it and 15 mm inside the far edge.
+COLUMNS = (0., .085)
 
 
 def note(arm, kind, **data):
@@ -25,36 +58,6 @@ def note(arm, kind, **data):
     trial = getattr(arm, "trial", None)
     if trial is not None:
         trial.event(kind, **data)
-
-
-def scan(arm, detector, fk, rospy, clock, duration=1.1):
-    """Median block poses in the base frame over a short stationary window.
-
-    A name whose samples spread over more than 3 cm is dropped: on hardware the course vision
-    callback names blocks cube<index>_static/dynamic for both shapes, so a cube and a rectangle
-    with the same index arrive under one name, and their median would be a point between them.
-    """
-    base_camera = fk.forward(arm.get_positions())[1] @ detector.get_H_ee_camera()
-    seen = {}
-    until = clock() + duration
-    while clock() < until and not rospy.is_shutdown():
-        for name, p in detector.get_detections():
-            p = base_camera @ np.asarray(p)
-            if p.shape == (4, 4) and np.isfinite(p).all():
-                seen.setdefault(name, []).append(p)
-        rospy.sleep(.1)
-    result = {}
-    for name, samples in seen.items():
-        if len(samples) < 2:
-            continue
-        xyz = np.array([p[:3, 3] for p in samples])
-        if np.ptp(xyz, axis=0).max() > .03:
-            note(arm, "ambiguous_name", name=name, spread_m=float(np.ptp(xyz, axis=0).max()))
-            continue
-        pose = samples[-1].copy()
-        pose[:3, 3] = np.median(xyz, axis=0)
-        result[name] = pose
-    return result
 
 
 def go(arm, fk, ik, xyz, rotation, seed=None):
@@ -65,6 +68,64 @@ def go(arm, fk, ik, xyz, rotation, seed=None):
         raise RuntimeError("Cartesian check failed")
 
 
+def goal_center(arm, team):
+    y = getattr(arm, "goal_y", None)
+    if y is None:
+        y = GOAL_Y[getattr(arm, "environment", "sim")]
+    return np.array([GOAL_X, (1 if team == "red" else -1) * y])
+
+
+def source_center(team):
+    return np.array([.562, (-1 if team == "red" else 1) * SOURCE_Y])
+
+
+class Spots:
+    """Counts kept per place: a block is identified by where it is, not by its name."""
+
+    def __init__(self):
+        self.items = []
+
+    def count(self, xyz):
+        # Same place: same spot on the platform and same layer (the measured height is the
+        # noisiest coordinate, and a cube sits right above its rectangle).
+        return sum(n for at, n in self.items if np.linalg.norm(at[:2] - xyz[:2]) < SAME_BLOCK
+                   and layer(at[2]) == layer(xyz[2]))
+
+    def add(self, xyz):
+        self.items.append((np.array(xyz[:3], float), 1))
+
+
+def turn(a, b):
+    """Angle (rad) between two rotations."""
+    return float(np.arccos(np.clip((np.trace(a.T @ b) - 1) / 2, -1., 1.)))
+
+
+def cut_in(fk, q_from, q_to, xyz, rotation):
+    """How far (m) the straight joint-space move q_from -> q_to takes the tool off the vertical
+    through xyz, along the fingers' closing axis, while the pads are below the block's top."""
+    worst = 0.
+    for a in np.linspace(0., 1., 40):
+        d = fk.forward(q_from + a * (q_to - q_from))[1][:3, 3] - xyz
+        if d[2] < BLOCK / 2:
+            worst = max(worst, abs(float(rotation[:3, 1] @ d)))
+    return worst
+
+
+def descend(arm, fk, ik, xyz, rotation):
+    """Go down to the grasp position xyz from wherever the arm is.
+
+    A course move is a straight line in joint space, which is not straight in space. The path
+    is checked with FK first: if it would bring a pad within reach of the block's side on the
+    way down, the arm first goes to a point straight above the block.
+    """
+    q_now = np.asarray(arm.get_positions(), float).reshape(7)
+    q_grasp = solve(ik, q_now, rotation, xyz)
+    if cut_in(fk, q_now, q_grasp, xyz, rotation) > DESCENT_CUT:
+        go(arm, fk, ik, xyz + [0., 0., BLOCK / 2 + .015], rotation)
+        note(arm, "descent_waypoint")
+    go(arm, fk, ik, xyz, rotation)
+
+
 def view_pose(team):
     view = VIEW.copy()
     if team == "blue":
@@ -73,12 +134,13 @@ def view_pose(team):
     return view
 
 
-def capture(arm, detector, fk, ik, rospy, clock, team, goal):
-    side = 1 if team == "red" else -1
-    if goal:
-        go(arm, fk, ik, [.562, side * .259, .56], DOWN, view_pose(team))
-    else:
-        move(arm, view_pose(team))
+def capture(arm, detector, fk, ik, rospy, clock, team, goal, offset=(0., 0.)):
+    """Scan the goal or the source platform with the camera straight above its center (plus
+    `offset`)."""
+    center = (goal_center(arm, team) if goal else source_center(team)) + offset
+    surface = [center[0], center[1], SURFACE_Z - BLOCK / 2]
+    go(arm, fk, ik, look_position(detector, DOWN, surface, VIEW_CAMERA_Z - SURFACE_Z), DOWN,
+       view_pose(team))
     return scan(arm, detector, fk, rospy, clock)
 
 
@@ -88,7 +150,9 @@ def tower(blocks, goal):
     if not candidates:
         return np.array([*goal, .200])
     _, top = max(candidates, key=lambda item: item[1][2, 3])
-    return top[:3, 3] + [0., 0., .025]
+    # The support is a whole number of 50 mm layers above the platform: a measured height is
+    # good to about a cm on the robot, and a block set down a cm low presses into the tower.
+    return np.array([top[0, 3], top[1, 3], snap_z(top[2, 3]) + BLOCK / 2])
 
 
 class GoalBook:
@@ -106,14 +170,19 @@ class GoalBook:
         if self.pending is None:
             return
         dx, name, expected = self.pending
-        p = blocks.get(name)
+        # Any block at the expected place verifies the release, whatever it is called (on the
+        # robot a cube and a rectangle can share a name).
+        at_place = [p for p in blocks.values()
+                    if np.linalg.norm(p[:2, 3] - expected[:2]) < .026
+                    and abs(p[2, 3] - expected[2]) < .018]
+        p = at_place[0] if at_place else blocks.get(name)
         if p is None:
             return  # not visible from here (often hidden by the block in the gripper)
-        ok = np.linalg.norm(p[:2, 3] - expected[:2]) < .026 and abs(p[2, 3] - expected[2]) < .018
+        ok = bool(at_place)
         if ok:
             self.tops[dx] = (name, p[:3, 3].copy())
             self.verified += 1
-        note(arm, "placement_check", name=name, verified=bool(ok), seen=p[:3, 3], expected=expected)
+        note(arm, "placement_check", name=name, verified=ok, seen=p[:3, 3], expected=expected)
         self.pending = None
 
 
@@ -140,7 +209,7 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
     if deadline is not None and deadline - clock() < 12:
         raise RuntimeError("Too little time for a placement; keeping the gripper closed.")
     side = 1 if team == "red" else -1
-    goal = np.array([.562, side * .259])
+    goal = goal_center(arm, team)
     book = goal_book(arm)
     ee = fk.forward(arm.get_positions())[1]
     rotation, current = ee[:3, :3].copy(), ee[:3, 3]
@@ -157,17 +226,18 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
     expect_blocks = bool(book.tops) or book.pending is not None
     if expect_blocks and not any(np.max(abs(p[:2, 3] - goal)) < .125 for p in before.values()):
         # The held block can hide the platform centre; look again from the side.
-        go(arm, fk, ik, [.475, goal[1], .52], DOWN)
+        go(arm, fk, ik, [goal[0] - .087, goal[1], .52], DOWN)
         before.update(scan(arm, detector, fk, rospy, clock))
     book.update(arm, before)
     rotation = fk.forward(arm.get_positions())[1][:3, :3].copy()
-    blocks = {k: p for k, p in before.items() if k != held["name"]}
-    for dx in (-.050, .050):
+    blocks = before      # scan() already left out the block in the gripper
+    for dx in COLUMNS:
         column = goal + [dx, 0.]
         local = {k: p for k, p in blocks.items() if np.linalg.norm(p[:2, 3] - column) < .043}
         support = tower(local, column)
         known = book.tops.get(dx)
-        if known is not None and known[0] not in local:
+        if known is not None and not any(np.linalg.norm(p[:3, 3] - known[1]) < .03
+                                         for p in local.values()):
             # Our verified top is not in this scan. A tower does not vanish on its own, so
             # assume it is still there rather than lowering the block into it.
             support = max(support, known[1] + [0., 0., .025], key=lambda s: s[2])
@@ -196,20 +266,20 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
 
 
 def find_rectangles(blocks, source):
-    """Names of static rectangles on the source platform.
+    """Keys of static rectangles on the source platform.
 
     By name where the interface says so (Gazebo: rect*), and by geometry everywhere: the
     rectangle is the block directly under the upper cube (handout: the static rectangle always
-    carries a cube). Hardware names every block cube<index>_*.
+    carries a cube). Hardware names every block cube<index>_*. A static block is a block on
+    the source platform, whatever its name says.
     """
-    on_source = {n: p for n, p in blocks.items() if "static" in n.lower()
-                 and np.max(np.abs(p[:2, 3] - source)) < .14}
+    on_source = {n: p for n, p in blocks.items() if np.max(np.abs(p[:2, 3] - source)) < .14}
     rects = {n for n in on_source if "rect" in n.lower()}
     for n_up, p_up in on_source.items():
-        if p_up[2, 3] <= UPPER_Z:
+        if layer(p_up[2, 3]) != 1:
             continue
         for n, p in on_source.items():
-            if n != n_up and p[2, 3] < UPPER_Z and np.linalg.norm(p[:2, 3] - p_up[:2, 3]) < .035:
+            if n != n_up and layer(p[2, 3]) == 0 and np.linalg.norm(p[:2, 3] - p_up[:2, 3]) < .035:
                 rects.add(n)
     return rects
 
@@ -230,17 +300,39 @@ def rect_rotation(pose, environment):
     return np.array([[c, s, 0], [s, -c, 0], [0, 0, -1.]])
 
 
-def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation):
-    """Pre-grasp, close scan, grasp. Returns the held-block record; raises on any failure."""
+def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refine=None):
+    """Close look, grasp. Returns the held-block record; raises when the grasp fails.
+
+    The grasp position comes from the source scan, with the height of the block's layer. On the
+    way down the camera is put straight above the block for one more look: seen there, the
+    block's position (and yaw, through `refine`) replace the scan's; not seen, the scan's stand.
+    Was: a look from 12 cm above the block with the tool, not the camera, over it, and no grasp
+    unless the block was seen. The robots' cameras sit 3 and 6 cm beside the tool and cover
+    39 deg, so from there the block's tag is outside the image (FIXES.md 10).
+    """
     xyz = pose[:3, 3].copy()
-    go(arm, fk, ik, xyz + [0, 0, .12], rotation)
-    observed = scan(arm, detector, fk, rospy, clock).get(name)
-    if observed is None or np.linalg.norm(observed[:3, 3] - xyz) > .015:
-        raise RuntimeError("Block not confirmed from the pre-grasp view.")
-    xyz = observed[:3, 3]
-    # One vertical descent of 12 cm: the joint-space path stays within a few mm of vertical,
-    # well inside the 14 mm clearance on each side of an open gripper.
-    go(arm, fk, ik, xyz + [0, 0, .003], rotation)
+    xyz[2] = snap_z(xyz[2])
+    seen = None
+    try:
+        go(arm, fk, ik, look_position(detector, rotation, xyz, LOOK_HEIGHT), rotation)
+        seen = nearest(scan(arm, detector, fk, rospy, clock, duration=.6), xyz, radius=.03)
+    except RuntimeError as exc:
+        note(arm, "close_look_skipped", name=name, why=str(exc))
+        go(arm, fk, ik, xyz + [0, 0, PREGRASP], rotation)
+    shift = None
+    if seen is not None:
+        shift = seen[1][:2, 3] - xyz[:2]
+        xyz[:2] = seen[1][:2, 3]
+        if refine is not None and flat_yaw(seen[1][:3, :3]) is not None:
+            better = refine(seen[1])
+            # A cube's yaw is defined modulo 90 deg: a jump is the same grasp, not a correction,
+            # unless the scan never showed the block lying flat and its yaw was a guess.
+            if better is not None and (flat_yaw(pose[:3, :3]) is None
+                                       or turn(rotation, better) < np.radians(20)):
+                rotation = better
+    note(arm, "close_look", name=name, seen=seen is not None,
+         shift_mm=None if shift is None else shift * 1000)
+    descend(arm, fk, ik, xyz + [0, 0, .003], rotation)
     width = grasp_block(arm, rospy, clock)
     if not np.isfinite(width):
         raise RuntimeError("Unknown finger width after grasp.")
@@ -267,10 +359,13 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
     fk, ik = FK(), IK()
     environment = getattr(arm, "environment", "sim")
     hard_deadline = getattr(arm, "deadline", deadline)
-    goal = np.array([.562, .259 if team == "red" else -.259])
-    source = np.array([.562, -.169 if team == "red" else .169])
+    goal = goal_center(arm, team)
+    source = source_center(team)
     book = goal_book(arm)
-    done, tries, rects = set(), {}, set()
+    # Blocks are followed by where they are: on the robot a cube and a rectangle can carry the
+    # same name, so a name says neither which block it is nor that it was already moved.
+    finished, tries, rect_spots = 0, Spots(), Spots()
+    removed, searched = 0, False      # blocks taken off the source; extra views already tried
     if stage == "observe-goal":
         blocks = capture(arm, detector, fk, ik, rospy, clock, team, True)
         return dict(placed=0, tower=tower(blocks, goal).tolist(), empty=True, reason="observation")
@@ -285,7 +380,8 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         result = place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, hard_deadline)
         if stage == "place-held" or not result["empty"]:
             return result
-        done.add(held["name"])
+        finished += 1
+        removed += 1
     else:
         width = width_mm(arm)
         if not np.isfinite(width) or holding(width):
@@ -293,7 +389,7 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         open_fingers(arm, rospy, clock)
     reason = "static phase complete"
     while not rospy.is_shutdown():
-        if len(done) >= max_blocks:
+        if finished >= max_blocks:
             reason = "static block limit reached"
             break
         # Start another block only if one block (8 moves, 3 scans, gripper) still fits, using
@@ -303,31 +399,67 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         if deadline is not None and deadline - clock() < block_s:
             reason = "static time budget used"
             break
-        blocks = capture(arm, detector, fk, ik, rospy, clock, team, False)
-        rects |= find_rectangles(blocks, source)
-        choices = [(n, p) for n, p in blocks.items()
-                   if n not in done and tries.get(n, 0) < MAX_TRIES and "static" in n.lower()
-                   and np.max(np.abs(p[:2, 3] - source)) < .14 and .204 < p[2, 3] < .31]
+        # The platform starts with 4 blocks (handout 1.2). If the view from above its center
+        # shows none to pick while some should be left, look from beside the center too.
+        views = [(0., 0.)]
+        if removed + len(tries.items) // MAX_TRIES < STATIC_BLOCKS and not searched:
+            views += list(EXTRA_VIEWS)
+        choices = []
+        for offset in views:
+            if offset != (0., 0.):
+                searched = True
+                if deadline is not None and deadline - clock() < block_s:
+                    break
+                note(arm, "extra_source_view", offset=offset)
+            # A view the arm cannot reach (it depends on the camera mount) is tried at half
+            # its offset and then left out; the match goes on with the views that work.
+            blocks = None
+            for scale in (1., .5):
+                try:
+                    blocks = capture(arm, detector, fk, ik, rospy, clock, team, False,
+                                     (scale * offset[0], scale * offset[1]))
+                    break
+                except RuntimeError as exc:
+                    note(arm, "source_view_failed", offset=offset, scale=scale, error=str(exc))
+                    if offset == (0., 0.):
+                        break
+            if blocks is None:
+                continue
+            for n in find_rectangles(blocks, source):
+                if not rect_spots.count(blocks[n][:3, 3]):
+                    rect_spots.add(blocks[n][:3, 3])
+            choices = [(n, p) for n, p in blocks.items()
+                       if tries.count(p[:3, 3]) < MAX_TRIES
+                       and np.max(np.abs(p[:2, 3] - source)) < .14
+                       and layer(p[2, 3]) <= 1 and abs(p[2, 3] - snap_z(p[2, 3])) < .02]
+            if choices:
+                break
         if not choices:
             break
+
+        def is_rect(item):
+            return "rect" in item[0].lower() or rect_spots.count(item[1][:3, 3]) > 0
         # A block resting on another one first (it must clear its support), then the
         # rectangle (the widest base), then the rest.
-        n, p = max(choices, key=lambda item: (item[1][2, 3] > UPPER_Z, item[0] in rects))
-        rotation = grasp_rotation(p)
-        if n in rects:
-            rotation = rect_rotation(p, environment)
-            if rotation is None:
-                note(arm, "skip_block", name=n, why="rectangle long axis not horizontal")
-                tries[n] = MAX_TRIES
-                continue
-        note(arm, "static_target", name=n, rectangle=n in rects, xyz=p[:3, 3])
+        n, p = max(choices, key=lambda item: (layer(item[1][2, 3]), is_rect(item)))
+        rect = is_rect((n, p))
+        refine = (lambda q: rect_rotation(q, environment)) if rect else grasp_rotation
+        rotation = refine(p)
+        if rotation is None:
+            note(arm, "skip_block", name=n, why="rectangle long axis not horizontal")
+            for _ in range(MAX_TRIES):
+                tries.add(p[:3, 3])
+            continue
+        note(arm, "static_target", name=n, rectangle=rect, xyz=p[:3, 3])
         try:
-            held = pick_static(arm, detector, fk, ik, rospy, clock, n, p, rotation)
+            held = pick_static(arm, detector, fk, ik, rospy, clock, n, p, rotation, refine)
+            removed += 1
             result = place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, hard_deadline)
         except RuntimeError as exc:
-            tries[n] = tries.get(n, 0) + 1
+            tries.add(p[:3, 3])
             width = width_mm(arm)
-            note(arm, "static_error", name=n, error=str(exc), width_mm=width, tries=tries[n])
+            note(arm, "static_error", name=n, error=str(exc), width_mm=width,
+                 tries=tries.count(p[:3, 3]))
             if hard_deadline is not None and hard_deadline - clock() < 8:
                 return dict(placed=book.verified, released=book.released, empty=not holding(width),
                             tower=None, reason="match time over: " + str(exc))
@@ -349,10 +481,10 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         if not result["empty"]:
             return dict(result, placed=book.verified, released=book.released)
         if result["released"]:
-            done.add(n)
+            finished += 1
         else:
-            tries[n] = tries.get(n, 0) + 1
-            note(arm, "static_error", name=n, error=result["reason"], tries=tries[n])
+            tries.add(p[:3, 3])
+            note(arm, "static_error", name=n, error=result["reason"], tries=tries.count(p[:3, 3]))
             recover(arm, fk, ik, rospy, clock)
         if stage == "cycle":
             check_goal(arm, detector, fk, ik, rospy, clock, team)

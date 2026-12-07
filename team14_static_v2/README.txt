@@ -60,3 +60,28 @@ match 从空夹爪开始。match-held 用于本次已夹起 cube4_static 的特�
 终端会显示本次日志路径：~/meam520_project_runs/<本次运行编号>/。
 events.jsonl 保存动作、实测关节、夹爪反馈、相机观测和 ROS/实际经过时间。
 result.json 保存运行状态与结果。placed 是程序用视觉确认的放置数，比赛得分由裁判确定。
+
+最后一次上机的检查顺序（2026-12-07 补充，细节见 FIXES.md 第 10 节）
+每一步都加 --hardware，从简单到完整。每一步结束后把 ~/meam520_project_runs/ 里最新的目录拷出来。
+哪一步不对就停在那一步看日志，不要直接跑整场。
+
+1. python3 final.py observe --hardware
+   机械臂把相机移到静态台正上方，打印看到的方块。应看到 4 块（3 个正方块 + 1 个长方块）。
+2. 用眼睛看目标平台的位置，不需要尺子：
+   目标平台和静态台如果关于机器人正前方的中线左右对称，加 --goal-y 0.169；
+   如果目标平台明显更靠外侧（多出约 9 cm，贴着桌边），加 --goal-y 0.259；
+   拿不准就不加，默认 0.214 在两种情况下方块都完整落在平台内。
+   可以用 python3 final.py observe-goal --hardware [--goal-y ...] 让相机停到程序认为的平台中心上方来核对。
+3. python3 final.py pregrasp --hardware
+   走到方块上方的近看位，报告相机在近处是否还看得到方块。看不到也没关系，比赛时会按远处算好的位置抓。
+4. python3 final.py pick --hardware
+   抓起最上面的方块并抬高 6 cm，打印手指宽度和是否夹住。这一步确认 close_gripper() 在真机上夹得住。
+   之后可以接 python3 final.py place-held --hardware 把它放到目标平台。
+5. python3 final.py cycle --hardware        抓放一块静态块。
+6. python3 final.py dynamic --hardware      只试一次转盘。
+7. python3 final.py match --hardware        整场。
+
+不上机也能做的检查
+python3 selftest.py                 不需要 ROS，用假想的相机条件（更窄、有噪声、靠近就看不到）跑静态和转盘逻辑。
+python3 final.py match --perception robot --robot-like mount=blue,near=0.3
+                                    在 Gazebo 里把相机改成接近真机的样子再跑整场（只用于仿真测试）。
