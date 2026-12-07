@@ -5,7 +5,7 @@ src=$(cd -- "$(dirname -- "$0")" && pwd -P)
 lab=$(cd -- "${MEAM520_FINAL_DIR:-$HOME/meam520_ws/src/meam520_labs/labs/final}" && pwd -P)
 dst="$lab/team14_static_v2"
 case ${1:-} in ''|--competition) ;; *) echo 'Usage: bash install.sh [--competition]' >&2; exit 2;; esac
-for f in final.py static_pick.py static_stack.py dynamic_pick.py trial_log.py competition_entry.py kinematics/IK_position_null.py; do
+for f in final.py static_pick.py static_stack.py dynamic_pick.py perception.py gripper.py trial_log.py competition_entry.py kinematics/IK_position_null.py; do
     test -f "$src/$f" || { echo "Missing project file: $f" >&2; exit 1; }
 done
 stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$

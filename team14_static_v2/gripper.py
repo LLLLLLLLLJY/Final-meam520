@@ -80,6 +80,10 @@ def grasp_block(arm, rospy, clock, timeout=1.5):
 
     Waits until two readings 0.1 s apart agree to 0.3 mm (bounded), after at least 0.3 s so the
     fingers have started to move. In "course" mode the close keeps squeezing in the background.
+    Two equal readings wider than a held block are not an end state (closing fingers stop on a
+    block or shut): the width did not refresh in between, or the fingers paused. Gazebo,
+    2026-12-07 (`final-h10`): 57.7 mm read twice 0.4 s after the close request was taken for an
+    empty grasp, and the retry cost 23 s.
     """
     if MODE == "course":
         _in_background(arm.close_gripper)
@@ -93,7 +97,7 @@ def grasp_block(arm, rospy, clock, timeout=1.5):
     while clock() < until and not rospy.is_shutdown():
         rospy.sleep(0.1)
         latest = width_mm(arm)
-        if abs(latest - width) < 0.3:
+        if abs(latest - width) < 0.3 and latest <= held_mm()[1]:
             return latest
         width = latest
     return width

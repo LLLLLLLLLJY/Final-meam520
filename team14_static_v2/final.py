@@ -30,8 +30,16 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
         # measured duration still fits before the match deadline; the turntable gets the rest
         # (FIXES.md 7). Was: static phase capped at deadline - 60 s, which cut the 4th block.
         task = "stack-held" if stage == "match-held" else "stack"
-        result = run_static(task, team, arm, detector, rospy, clock, deadline=deadline,
-                            max_blocks=static_blocks)
+        try:
+            result = run_static(task, team, arm, detector, rospy, clock, deadline=deadline,
+                                max_blocks=static_blocks)
+        except RuntimeError as exc:
+            # An error outside a block's own try (a scan pose not reached): the turntable
+            # phase still runs when the fingers are known to be empty.
+            from gripper import holding, width_mm
+            width = width_mm(arm)
+            result = dict(placed=0, released=0, tower=None, reason="static error: " + str(exc),
+                          empty=bool(np.isfinite(width) and not holding(width)))
         results["static"] = result
         trial.event("static_result", result=result)
         if not result.get("empty", False):
@@ -78,6 +86,19 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
         if stage == "dynamic":
             break
     results["dynamic_attempts"] = attempts
+    if stage != "dynamic" and "reason" not in results and not rospy.is_shutdown():
+        # The turntable phase ends when a pick and place no longer fits. A static block is
+        # shorter: with empty fingers, what is left of the match goes to the blocks still on
+        # the source platform (run_static starts one only if its measured duration fits).
+        try:
+            width = width_mm(arm)
+            if np.isfinite(width) and not holding(width):
+                extra = run_static("stack", team, arm, detector, rospy, clock, deadline=deadline,
+                                   max_blocks=4)
+                results["static_after"] = extra
+                trial.event("static_after", result=extra)
+        except RuntimeError as exc:
+            trial.event("static_after_error", error=str(exc))
     return results
 
 
@@ -98,6 +119,17 @@ def main(competition=False):
                         help="course (default): only open_gripper()/close_gripper(), as the handout "
                              "(3.2) allows; width: exec_gripper_cmd open width and grasp force, "
                              "only if the course staff confirm it is allowed")
+    parser.add_argument("--goal-y", type=float, metavar="M",
+                        help="distance (m) of the goal platform center from the robot's x axis. "
+                             "Default: 0.169 in Gazebo (final.world); 0.214 on hardware, a place "
+                             "inside the platform whether it is centered at 0.169 (final.world) or "
+                             "0.259 (handout 1.2). Give the real value once it is known")
+    parser.add_argument("--perception", choices=("sim", "robot"), default="sim",
+                        help="Gazebo only, for tests: robot = detections degraded to resemble the "
+                             "robot's camera (robot_like.py)")
+    parser.add_argument("--robot-like", default="", metavar="K=V,...",
+                        help="settings for --perception robot: mount=red|blue|sim, zoom, noise, "
+                             "latency, drop, share=1, seed")
     parser.add_argument("--seconds", type=int, choices=range(30, 301), metavar="30..300", default=180,
                         help="planning time budget in ROS seconds; default qualification is 180")
     args = parser.parse_args(rospy.myargv()[1:])
@@ -110,6 +142,12 @@ def main(competition=False):
     sim = bool(rospy.get_param("/use_sim_time", False))
     if not competition and sim == args.hardware:
         raise SystemExit("Mode mismatch: use default in Gazebo, --hardware in the lab.")
+    if args.perception != "sim" and not sim:
+        raise SystemExit("--perception robot is a Gazebo test mode.")
+    if args.goal_y is not None and not .14 <= args.goal_y <= .27:
+        # 0.169 (final.world) and 0.259 (handout 1.2) are inside; from 0.28 on the red arm
+        # cannot reach the goal scan pose.
+        raise SystemExit("--goal-y is a distance in meters between 0.14 and 0.27.")
     arm_real = ArmController()
     detector_real = ObjectDetector()
     mode = "sim" if sim else "hardware"
@@ -118,13 +156,23 @@ def main(competition=False):
            if args.stage.endswith("-held") else "Confirm the starting state and empty fingers.")
     input(msg + " Press ENTER to START: ")
     # The clock, perception, scoring decisions and all moves start after ENTER.
+    from static_stack import GOAL_Y
+    goal_y = GOAL_Y[mode] if args.goal_y is None else args.goal_y
+    robot_like = None
+    if args.perception == "robot":
+        from robot_like import RobotLikeDetector, parse
+        detector_real = RobotLikeDetector(detector_real, time_in_seconds, **parse(args.robot_like))
+        robot_like = detector_real.settings
     trial = Trial(dict(team=team, stage=args.stage, environment=mode, budget_s=args.seconds,
-                       static_blocks=args.static_blocks, gripper=args.gripper),
+                       static_blocks=args.static_blocks, gripper=args.gripper, goal_y=goal_y,
+                       robot_like=robot_like),
                   time_in_seconds)
     deadline = trial.start + args.seconds
     arm = TrackedArm(arm_real, trial, deadline, rospy)
-    # Pose conventions differ between Gazebo and the hardware vision node (rectangle long axis).
-    arm.environment = mode
+    # Pose conventions differ between Gazebo and the hardware vision node (rectangle long axis);
+    # the robot-like test detector follows the hardware's.
+    arm.environment = "hardware" if robot_like else mode
+    arm.goal_y = goal_y
     detector = TrackedDetector(detector_real, trial)
     print("Run log:", trial.path, flush=True)
     try:

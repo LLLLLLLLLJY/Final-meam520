@@ -1,26 +1,11 @@
-"""Static-block observation and single-grasp checks for both team colors."""
+"""Shared arm helpers and single-step static checks (observe, pregrasp, pick)."""
 import numpy as np
 from kinematics.calculateFK import FK
 from kinematics.IK_position_null import IK
-from gripper import grasp_block, holding, open_fingers, width_mm  # noqa: F401 (width_mm re-exported)
+from gripper import holding, open_fingers, width_mm
 
 
 VIEW = np.array([-0.1036, -0.0450, -0.2051, -1.7048, -0.0092, 1.6607, 0.4778])
-
-
-def select_upper_cube(blocks, team="red"):
-    candidates = []
-    for name, pose in blocks.items():
-        x, y, z = pose[:3, 3]
-        if ("static" in name.lower() and "rect" not in name.lower()
-                and np.isfinite(pose).all()
-                and abs(x - 0.562) < 0.16
-                and abs(y - (-0.169 if team == "red" else 0.169)) < 0.16
-                and 0.255 < z < 0.305):
-            candidates.append((name, pose))
-    if not candidates:
-        raise RuntimeError("Upper static cube not visible on the " + team + " team's source platform.")
-    return max(candidates, key=lambda item: item[1][2, 3])
 
 
 def grasp_rotation(block):
@@ -48,79 +33,62 @@ def move(arm, q):
     return measured
 
 
-def observe(arm, detector, fk, rospy, clock):
-    _, base_ee = fk.forward(arm.get_positions())
-    base_camera = base_ee @ detector.get_H_ee_camera()
-    blocks = {}
-    start = clock()
-    while not rospy.is_shutdown() and clock() - start < 3.0:
-        for name, pose in detector.get_detections():
-            if "static" in name.lower():
-                blocks[name] = base_camera @ np.asarray(pose)
-        rospy.sleep(0.15)
-    for name, pose in sorted(blocks.items()):
-        print(name, "base xyz (m):", np.round(pose[:3, 3], 3))
-    return blocks
+def run_debug(stage, team, arm, detector, rospy, clock):
+    """Single steps of a static pick, for a first look at a new setup (final.py observe,
+    pregrasp, pick). They use the same scan, close look and grasp as the match.
 
-
-def run_debug(stage, team, arm, detector, rospy, time_in_seconds):
+    observe: scan the source platform and print what is there.
+    pregrasp: also go to the close look above the block the match would take first and report
+        whether the camera sees it there and how far its position moves.
+    pick: also grasp that block and lift it 6 cm.
+    """
+    from static_stack import (LOOK_HEIGHT, capture, find_rectangles, go, look_position,
+                              pick_static, rect_rotation, source_center)
+    from perception import flat_yaw, layer, nearest, scan, snap_z
     fk, ik = FK(), IK()
-    print("Moving to observation pose...", flush=True)
-    view = VIEW.copy()
-    if team == "blue":
-        view[[0, 2, 4]] *= -1
-        view[6] = np.pi / 2 - view[6]
-    q = move(arm, view)
-    blocks = observe(arm, detector, fk, rospy, time_in_seconds)
-    print("Detected", len(blocks), "different static blocks.", flush=True)
-    if stage == "observe":
-        return {"static_seen": len(blocks)}
-
-    name, block = select_upper_cube(blocks, team)
-    xyz = block[:3, 3]
-    print("Selected", name, "base xyz (m):", np.round(xyz, 3), flush=True)
-    _, ee = fk.forward(q)
-    pre_xyz = xyz + [0.0, 0.0, 0.120]
-    pre = solve(ik, q, ee[:3, :3], pre_xyz)
-    open_fingers(arm, rospy, time_in_seconds)
-    q = move(arm, pre)
-    reached = fk.forward(q)[1][:3, 3]
-    error_mm = float(np.linalg.norm(reached - pre_xyz) * 1000)
-    print("Pre-grasp reached (m):", np.round(reached, 3),
-          "error (mm):", round(error_mm, 2), flush=True)
+    source = source_center(team)
+    blocks = capture(arm, detector, fk, ik, rospy, clock, team, False)
+    rects = find_rectangles(blocks, source)
+    for key, pose in sorted(blocks.items()):
+        yaw = flat_yaw(pose[:3, :3])
+        print("{:18s} xyz (m) {}  layer {}  yaw {}{}".format(
+            key, np.round(pose[:3, 3], 3), layer(pose[2, 3]),
+            "tilted pose" if yaw is None else "{:+.0f} deg".format(np.degrees(yaw)),
+            "  rectangle" if key in rects else ""), flush=True)
+    choices = [(n, p) for n, p in blocks.items()
+               if np.max(np.abs(p[:2, 3] - source)) < .14 and layer(p[2, 3]) <= 1]
+    print("Blocks on the source platform:", len(choices), "of 4 expected at the start.", flush=True)
+    if stage == "observe" or not choices:
+        return {"static_seen": len(choices)}
+    name, pose = max(choices, key=lambda item: (layer(item[1][2, 3]), item[0] in rects))
+    environment = getattr(arm, "environment", "sim")
+    refine = (lambda q: rect_rotation(q, environment)) if name in rects else grasp_rotation
+    rotation = refine(pose)
+    if rotation is None:
+        raise RuntimeError("Rectangle pose not as expected (long axis not horizontal).")
+    print("Target:", name, np.round(pose[:3, 3], 3), flush=True)
+    open_fingers(arm, rospy, clock)
     if stage == "pregrasp":
-        return {"name": name, "pregrasp_error_mm": error_mm}
-    if error_mm > 5:
-        raise RuntimeError("Pre-grasp position error too large to descend.")
-
-    # Refresh the same target from the stationary pre-grasp viewpoint.
-    updated = observe(arm, detector, fk, rospy, time_in_seconds).get(name)
-    if (updated is None or not np.isfinite(updated).all()
-            or np.linalg.norm(updated[:3, 3] - xyz) > 0.015):
-        raise RuntimeError("Selected cube is no longer visible at the expected position.")
-    xyz = updated[:3, 3]
-    rotation = grasp_rotation(updated)
-    goals = []
-    for dz in (0.120, 0.050, 0.003, 0.063):
-        q = solve(ik, q, rotation, xyz + [0.0, 0.0, dz])
-        goals.append(q)
-    for q in goals[:3]:
-        move(arm, q)
-
-    width = grasp_block(arm, rospy, time_in_seconds)
-    print("Width after close (mm):", round(width, 1), flush=True)
-    if holding(width):
-        move(arm, goals[3])
-        rospy.sleep(0.5)
-        print("Width after lift (mm):", round(width_mm(arm), 1))
-        print("Check whether only the upper cube rose with the gripper.")
-        return {"name": name, "grasp_width_mm": width, "postlift_width_mm": width_mm(arm)}
-    else:
-        open_fingers(arm, rospy, time_in_seconds)
-        move(arm, goals[1])
-        move(arm, goals[0])
-        print("Unexpected width. Returned to pre-grasp pose.")
-        return {"name": name, "grasp_width_mm": width, "held": False}
+        xyz = pose[:3, 3].copy()
+        xyz[2] = snap_z(xyz[2])
+        try:
+            go(arm, fk, ik, look_position(detector, rotation, xyz, LOOK_HEIGHT), rotation)
+        except RuntimeError as exc:
+            print("Close look pose not reached ({}); the match grasps from the source scan."
+                  .format(exc), flush=True)
+            return {"name": name, "close_look_seen": False, "shift_mm": None}
+        seen = nearest(scan(arm, detector, fk, rospy, clock, duration=.6), xyz, radius=.03)
+        shift = None if seen is None else (seen[1][:2, 3] - xyz[:2]) * 1000
+        print("Close look: block", "seen, position moved (mm) {}".format(np.round(shift, 1))
+              if seen is not None else "NOT seen; the match grasps from the source scan", flush=True)
+        return {"name": name, "close_look_seen": seen is not None, "shift_mm": shift}
+    pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refine)
+    ee = fk.forward(arm.get_positions())[1]
+    go(arm, fk, ik, ee[:3, 3] + [0., 0., .06], ee[:3, :3])
+    rospy.sleep(.5)
+    width = width_mm(arm)
+    print("Width after lift (mm):", round(width, 1), "- holding" if holding(width) else "- NOT holding")
+    return {"name": name, "postlift_width_mm": width, "held": bool(holding(width))}
 
 
 if __name__ == "__main__":
