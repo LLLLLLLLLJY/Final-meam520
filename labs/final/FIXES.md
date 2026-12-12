@@ -412,12 +412,9 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   check that `final.py` contains the start code's block: `arm.safe_move_to_position(start_position)`,
   the team banner, `input("\nWaiting for start... Press ENTER to begin!\n")`, `print("Go!\n")`.
   Any other motion before that `input()` disqualifies. Our entry had its own prompt and no start
-  move. Now `competition_entry.py` (installed as `labs/final/final.py`; same file as the
-  repository's top-level `final.py`) contains the block word for word and calls
-  `team14_static_v2/final.py`: `prepare()` (arguments, ROS node, arm, camera, the gripper
-  reading; no motion), then the block, then `play()` (clock, perception and every move). A
-  direct run of `team14_static_v2/final.py` goes through the same block (`on_your_mark`), except
-  the Gazebo `*-held` stages. Submission (same post): a zip with `labs/` and `lib/`, Gradescope
+  move. Now `labs/final/final.py` contains the block word for word in `main()`, between
+  `prepare()` (arguments, ROS node, arm, camera, the gripper reading; no motion) and `play()`
+  (clock, perception and every move); the Gazebo `*-held` stages skip the start move. Submission (same post): a zip with `labs/` and `lib/`, Gradescope
   by 2026-12-12 23:59; elimination teams may update at lunch.
 - **Vision node and interface (upstream `4b5d135`, 2026-12-11 "rectangular updates").**
   `getBlockPose.py` now relabels a rectangle's frame by `H_FIX_RECT` so its long side is the pose
@@ -441,6 +438,24 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   true / missing / half / frozen: one move (start position) and no gripper command before
   ENTER, the match after it. All files parse as Python 3.8 (Ubuntu 20.04). **Not checked:**
   Gazebo (VM unreachable) and the robot.
+
+## 13. Layout of the course repository (2026-12-12)
+
+- **Problem.** The team code sat in `team14_static_v2/` with its own `final.py`, a launcher
+  `final.py` and `competition_entry.py` that had to sit beside it, `install.sh`, and FK/IK in
+  `team14_static_v2/kinematics/`. None of these names is the course's, so the team could not tell
+  what to copy where, and the submission (`labs/` + `lib/`, Ed #224) did not map onto it.
+- **Now.** `labs/final/final.py` is the one entry (the course start block in `main()`), the match
+  modules sit beside it, FK/IK are in `lib/` under the course's file names, and the offline tools
+  are in `tools/` (not submitted). The submission zip is `labs/` and `lib/` as they are in the
+  repository. `final.py` puts the repository root on `sys.path` after its own folder, so it uses
+  this `lib/` whether or not the course workspace is on `PYTHONPATH`; `core/` comes from the
+  course. It detects Gazebo or the robot (`--hardware` is now an optional check). Removed:
+  the launcher, `competition_entry.py`, `install.sh` (no install step: run in place), committed
+  `__pycache__` files. Imports `kinematics.*` -> `lib.*`.
+- **Checked** (mac-m5): `tools/selftest.py` 49/49; the zip unpacked into a fresh directory and
+  run end to end with stubbed ROS, using only the zip's `labs/final/` and `lib/` (checked by
+  module paths): start move only before ENTER, then the match. Python 3.8 syntax for all files.
 
 ## Results so far (Gazebo, ground truth; red unless marked)
 
@@ -501,4 +516,5 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
 - 转盘阶段结束而手里是空的时候，剩余时间回去叠源平台上剩下的静态块，不再站着等（80 秒短测试里验证过，180 秒比赛末尾还没遇到）。
 - 12/12 测试日：真机每次按 ENTER 后直接结束，原因是开局检查认为夹爪读数不可信（手指其实张开且为空）。第 11 节：读数缺失、比例不对或不更新时不再停赛，改为“盲夹”模式继续比赛：按最后一次指令判断开合，抓取默认成功，放没放上由相机复查塔来判断。开局前打印原始夹爪读数。离线自测 41 例全过；未在 Gazebo 和真机上验证。
 - 12/12 课程更新：入口 `labs/final/final.py` 现在原样包含课程要求的开场代码段（移到 start_position、队伍横幅、`Waiting for start...`），回车前除这一步外不动；课程视觉节点 12/11 更新后长方块改名为 rect*、长轴改到 x，代码按名字选长轴（第 12 节）。离线自测 49 例全过，入口用模拟 ROS 跑通；未在 Gazebo 和真机上验证。
+- 12/12 文件夹结构改成和课程仓库一样：labs/final/final.py 一个入口，比赛代码在旁边，正逆运动学在 lib/，测试工具在 tools/；提交的 zip 就是 labs/ 和 lib/ 原样打包（第 13 节）。
 - 待办：Ed 上问夹爪调用；最后一次上机按 README.txt 的顺序核对（observe、目标平台位置、pregrasp、pick、夹爪、移动时间）；第 10 节的改动都没有在真机上跑过。

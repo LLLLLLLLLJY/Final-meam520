@@ -1,10 +1,19 @@
-"""Team 14 pick-and-place project. Start from the course final.launch environment."""
+"""MEAM 5200 final project, Team 14: the course entry, labs/final/final.py.
+
+Run from labs/final/ in the course workspace: python final.py [stage] [options]
+The match code is in the other files of this folder; FK and IK are in lib/, as in the course.
+"""
 import argparse
+import sys
+from pathlib import Path
 
 import numpy as np
 
-from kinematics.calculateFK import FK
-from kinematics.IK_position_null import IK
+# lib/ and core/ come from the meam520_labs root (on PYTHONPATH in the course setup); the
+# fallback finds this repository's lib/ when it is not.
+sys.path.insert(1, str(Path(__file__).resolve().parents[2]))
+from lib.calculateFK import FK
+from lib.IK_position_null import IK
 from static_pick import run_debug
 from trial_log import TrackedArm, TrackedDetector, Trial
 
@@ -102,19 +111,15 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
     return results
 
 
-# Course start code (Ed #224, 2026-12-10): the only motion allowed before the match starts.
-START_POSITION = [-0.01779206, -0.76012354, 0.01978261, -2.34205014, 0.02984053, 1.54119353,
-                  0.75344866]
-
-
-def prepare(competition=False):
+def prepare():
     """Everything before the course start block: arguments, ROS node, arm, camera. No motion."""
     import rospy
     from core.interfaces import ArmController, ObjectDetector
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", nargs="?", choices=STAGES, default="match")
-    parser.add_argument("--hardware", action="store_true", help="use the course hardware in a lab session")
+    parser.add_argument("--hardware", action="store_true",
+                        help="optional check: stop unless this is the robot (detected anyway)")
     parser.add_argument("--static-blocks", type=int, choices=range(0, 5), default=3,
                         help="static blocks to stack before the turntable phase (0..4, default 3): "
                              "3 take about 100 s and leave one turntable attempt (a cube on level "
@@ -145,8 +150,8 @@ def prepare(competition=False):
     if team not in ("red", "blue"):
         raise SystemExit("Start the red or blue final-project environment first.")
     sim = bool(rospy.get_param("/use_sim_time", False))
-    if not competition and sim == args.hardware:
-        raise SystemExit("Mode mismatch: use default in Gazebo, --hardware in the lab.")
+    if args.hardware and sim:
+        raise SystemExit("--hardware given, but this is Gazebo (/use_sim_time is set).")
     if args.perception != "sim" and not sim:
         raise SystemExit("--perception robot is a Gazebo test mode.")
     if args.goal_y is not None and not .14 <= args.goal_y <= .27:
@@ -163,27 +168,6 @@ def prepare(competition=False):
     print("Gripper state:", raw, "| finger sum (mm):", round(gripper.width_mm(arm_real), 1),
           flush=True)
     return dict(args=args, arm=arm_real, detector=detector_real, team=team, mode=mode)
-
-
-def on_your_mark(match):
-    """The course start block, as the start code gives it (Ed #224: must be in final.py)."""
-    arm, team = match["arm"], match["team"]
-    if match["args"].stage.endswith("-held"):
-        # Gazebo test scene with cube4_static already lifted: moving would drop it.
-        input("Confirm cube4_static is held above its source and the goal platform is empty."
-              " Press ENTER to START: ")
-        return
-    start_position = np.array(START_POSITION)
-    arm.safe_move_to_position(start_position) # on your mark!
-
-    print("\n****************")
-    if team == 'blue':
-        print("** BLUE TEAM  **")
-    else:
-        print("**  RED TEAM  **")
-    print("****************")
-    input("\nWaiting for start... Press ENTER to begin!\n") # get set!
-    print("Go!\n") # go!
 
 
 def play(match):
@@ -221,10 +205,28 @@ def play(match):
     print("Run result:", details)
 
 
-def main(competition=False):
-    match = prepare(competition)
-    on_your_mark(match)
-    play(match)
+def main():
+    match = prepare()                   # arguments, ROS node, arm, camera; no motion
+    arm, team = match["arm"], match["team"]
+    if match["args"].stage.endswith("-held"):
+        # Gazebo test scene with cube4_static already lifted: moving would drop it.
+        input("Confirm cube4_static is held above its source. Press ENTER to START: ")
+        return play(match)
+
+    # Course start code (Ed #224): the only motion allowed before the match starts.
+    start_position = np.array([-0.01779206, -0.76012354,  0.01978261, -2.34205014, 0.02984053, 1.54119353, 0.75344866])
+    arm.safe_move_to_position(start_position) # on your mark!
+
+    print("\n****************")
+    if team == 'blue':
+        print("** BLUE TEAM  **")
+    else:
+        print("**  RED TEAM  **")
+    print("****************")
+    input("\nWaiting for start... Press ENTER to begin!\n") # get set!
+    print("Go!\n") # go!
+
+    play(match)                         # the match: clock, perception and every move
 
 
 if __name__ == "__main__":

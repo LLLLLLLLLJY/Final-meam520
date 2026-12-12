@@ -1,7 +1,7 @@
 """Offline check of the match logic against a small kinematic world (no ROS, no Gazebo).
 
-    python3 selftest.py            all cases
-    python3 selftest.py -v         also print each run's events
+    python3 tools/selftest.py      all cases (from the repository root, or anywhere)
+    python3 tools/selftest.py -v   also print each run's events
 
 The world has the handout's layout, an arm that reaches every commanded pose after the course
 move time, a gripper that holds a block only if it closes on it squarely, and a camera that
@@ -15,12 +15,15 @@ The "reading" cases give the match a finger-width reading that is missing, on an
 frozen (FIXES.md 11): the match must go on without it and still stack and intercept.
 """
 import sys
+from pathlib import Path
 
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[1]      # repository root: labs/final/ and lib/
+sys.path[:0] = [str(ROOT / "labs" / "final"), str(ROOT)]
 import gripper
-from kinematics.calculateFK import FK
-from kinematics.IK_position_null import IK
+from lib.calculateFK import FK
+from lib.IK_position_null import IK
 from perception import SURFACE_Z, flat_yaw, rot_z, yaw_gap
 from robot_like import MOUNT, RobotLikeDetector
 from trial_log import joint_step

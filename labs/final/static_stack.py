@@ -13,8 +13,8 @@ grasp position, and the close look only refines it when it does see the block (F
 Blocks are told apart by where they are, not by name, and heights come from the 50 mm layers.
 """
 import numpy as np
-from kinematics.calculateFK import FK
-from kinematics.IK_position_null import IK
+from lib.calculateFK import FK
+from lib.IK_position_null import IK
 from static_pick import VIEW, grasp_rotation, move, solve
 from gripper import check_feedback, feedback, fingers, grasp_block, holding, open_fingers, width_mm
 from perception import (BLOCK, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,

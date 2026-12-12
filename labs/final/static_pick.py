@@ -1,7 +1,7 @@
 """Shared arm helpers and single-step static checks (observe, pregrasp, pick)."""
 import numpy as np
-from kinematics.calculateFK import FK
-from kinematics.IK_position_null import IK
+from lib.calculateFK import FK
+from lib.IK_position_null import IK
 from gripper import holding, open_fingers, width_mm
 
 
