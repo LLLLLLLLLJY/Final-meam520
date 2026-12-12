@@ -10,6 +10,9 @@ match code runs against several cameras: Gazebo-like, the red and blue robots' m
 noise and shared names, and cameras narrower than the course calibration says. It answers one
 question before a lab slot: does the logic still stack and intercept when the camera is not
 Gazebo's? It says nothing about the real arm, gripper or turntable.
+
+The "reading" cases give the match a finger-width reading that is missing, on another scale or
+frozen (FIXES.md 11): the match must go on without it and still stack and intercept.
 """
 import sys
 
@@ -43,8 +46,9 @@ class Log:
 class World:
     """Blocks, clock, arm and gripper. Also the arm and rospy objects the match code is given."""
 
-    def __init__(self, team="red", omega=.04, seed=0, goal_y=.169):
+    def __init__(self, team="red", omega=.04, seed=0, goal_y=.169, reading="true"):
         rng = np.random.default_rng(seed)
+        self.reading = reading
         self.side = 1 if team == "red" else -1
         self.t, self.q, self.width, self.held = 0., NEUTRAL.copy(), .08, None
         self.fk, self.omega = FK(), omega
@@ -120,6 +124,12 @@ class World:
                     raise AssertionError("pad lowered onto {} ({:.0f} mm off)".format(name, 1000 * d[1]))
 
     def get_gripper_state(self):
+        if self.reading == "none":             # ArmController without a gripper: {}
+            return {}
+        if self.reading == "half":             # each finger reads half its travel
+            return {"position": [self.width / 4, self.width / 4]}
+        if self.reading == "frozen":           # the open width, never updated
+            return {"position": [.0395, .0395]}
         return {"position": [self.width / 2, self.width / 2]}
 
     def exec_gripper_cmd(self, pos, force=None):
@@ -182,6 +192,7 @@ CAMERAS = {
 
 
 def setup(team, camera, **world):
+    gripper.FEEDBACK, gripper._last = True, "open"     # a fresh run, as at each final.py start
     w = World(team, **world)
     detector = RobotLikeDetector(Camera(w), w.clock, **CAMERAS[camera])
     return w, detector
@@ -203,6 +214,41 @@ def test_static(team, camera, goal_y):
     return ok, ("tower {} layers, {:.0f} mm off center; close look saw {}/{}; worst grasp {:.0f} mm "
                 "off across the pads (14.5 to spare); {} extra moves; {:.0f} s").format(
         len(layers), off, sum(looks), len(looks), across, extra, w.t)
+
+
+def test_reading(team, camera, reading):
+    """Static stack with a bad finger reading: blind mode, all four blocks still stacked."""
+    from static_stack import run_static
+    w, detector = setup(team, camera, reading=reading)
+    run_static("stack", team, w, detector, w, w.clock, deadline=400., max_blocks=4)
+    goal = np.array([.562, w.side * .169])
+    layers = sorted(round((P[2, 3] - .225) / .05) for P in w.static.values()
+                    if np.linalg.norm(P[:2, 3] - goal) < .06)
+    blind = w.trial.last("gripper_blind")
+    ok = layers == [0, 1, 2, 3] and w.held is None and (blind is not None) == (reading != "true")
+    return ok, "tower {} layers; blind: {}; {} grasps ({} squarely); {:.0f} s".format(
+        len(layers), blind["why"] if blind else "no", len(w.grasps),
+        sum(g[3] for g in w.grasps), w.t)
+
+
+def test_reading_turntable(team, camera, reading):
+    """A turntable pick and placement with a bad finger reading (blind from the start)."""
+    from dynamic_pick import pick_dynamic
+    from static_stack import place_dynamic
+    w, detector = setup(team, camera, reading=reading)
+    fk, ik = FK(), IK()
+    w.safe_move_to_position(NEUTRAL + 1e-3)
+    gripper.check_feedback(w, w, w.clock)
+    held, attempts = None, 0
+    while held is None and attempts < 3 and w.t < 150:
+        attempts += 1
+        held = pick_dynamic(w, detector, fk, ik, w, w.clock, team, deadline=400.)
+    placed = place_dynamic(w, detector, fk, ik, w, w.clock, team, held, 400.) if held else {}
+    goal = np.array([.562, w.side * .169])
+    on_goal = [n for n, P in w.static.items() if "dynamic" in n and np.linalg.norm(P[:2, 3] - goal) < .06]
+    ok = bool(on_goal) and not gripper.FEEDBACK and placed.get("empty", False)
+    return ok, "turntable cube on goal: {}; attempt {}; blind: {}".format(
+        on_goal or "none", attempts, not gripper.FEEDBACK)
 
 
 def test_steps(team, camera, _):
@@ -254,6 +300,10 @@ def main():
               for team, om in (("red", .04), ("blue", -.04))]
     # A turntable more than twice as fast as Gazebo's: only with the cameras as calibrated.
     cases += [("turntable", test_dynamic, "red", cam, .09) for cam in list(CAMERAS)[:3]]
+    # Finger-width readings that stopped the match on the robot, 2026-12-12 (FIXES.md 11).
+    cases += [("reading", test_reading, team, cam, r) for r in ("true", "none", "half", "frozen")
+              for team, cam in (("red", "red robot"), ("blue", "blue robot"))]
+    cases += [("reading-tt", test_reading_turntable, "red", "red robot", r) for r in ("none", "half")]
     for kind, test, team, cam, value in cases:
         try:
             ok, text = test(team, cam, value)

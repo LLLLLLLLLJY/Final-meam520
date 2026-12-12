@@ -36,10 +36,9 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
         except RuntimeError as exc:
             # An error outside a block's own try (a scan pose not reached): the turntable
             # phase still runs when the fingers are known to be empty.
-            from gripper import holding, width_mm
-            width = width_mm(arm)
+            from gripper import fingers
             result = dict(placed=0, released=0, tower=None, reason="static error: " + str(exc),
-                          empty=bool(np.isfinite(width) and not holding(width)))
+                          empty=fingers(arm) == "empty")
         results["static"] = result
         trial.event("static_result", result=result)
         if not result.get("empty", False):
@@ -50,7 +49,7 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
 
     from dynamic_pick import move_time
     from static_stack import recover
-    from gripper import holding, width_mm
+    from gripper import fingers, width_mm
 
     fk, ik = FK(), IK()
     # Each attempt watches the turntable, waits for one predicted arrival and places the cube.
@@ -72,8 +71,10 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
             placement = place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline)
         except RuntimeError as exc:
             width = width_mm(arm)
-            trial.event("dynamic_error", attempt=attempts, error=str(exc), width_mm=width)
-            if not np.isfinite(width) or holding(width):
+            state = fingers(arm)
+            trial.event("dynamic_error", attempt=attempts, error=str(exc), width_mm=width,
+                        fingers=state)
+            if state != "empty":
                 results["reason"] = "Dynamic attempt ended holding a block: " + str(exc)
                 break
             recover(arm, fk, ik, rospy, clock)
@@ -91,8 +92,7 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
         # shorter: with empty fingers, what is left of the match goes to the blocks still on
         # the source platform (run_static starts one only if its measured duration fits).
         try:
-            width = width_mm(arm)
-            if np.isfinite(width) and not holding(width):
+            if fingers(arm) == "empty":
                 extra = run_static("stack", team, arm, detector, rospy, clock, deadline=deadline,
                                    max_blocks=4)
                 results["static_after"] = extra
@@ -152,6 +152,11 @@ def main(competition=False):
     detector_real = ObjectDetector()
     mode = "sim" if sim else "hardware"
     print("Team:", team, "| Environment:", mode, "| Stage:", args.stage, flush=True)
+    # The raw reading every grasp decision is built on; a bad one no longer stops the match
+    # (gripper.check_feedback), but it is the first thing to look at when grasps go wrong.
+    raw = arm_real.get_gripper_state()
+    print("Gripper state:", raw, "| finger sum (mm):", round(gripper.width_mm(arm_real), 1),
+          flush=True)
     msg = ("Confirm cube4_static is held above its source and the goal platform is empty."
            if args.stage.endswith("-held") else "Confirm the starting state and empty fingers.")
     input(msg + " Press ENTER to START: ")

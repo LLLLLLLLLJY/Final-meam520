@@ -23,7 +23,7 @@ See FIXES.md 5, 9 and 10.
 """
 import numpy as np
 from static_pick import move, solve
-from gripper import grasp_block, held_mm, holding, open_fingers, width_mm
+from gripper import feedback, fingers, grasp_block, held_mm, holding, open_fingers, width_mm
 from perception import BLOCK, SURFACE_Z, flat_yaw, mean_yaw
 from trial_log import joint_step
 
@@ -410,8 +410,7 @@ def plan_for(ik, arm, view, center, target, omega, block, psi):
 
 def pick_dynamic(arm, detector, fk, ik, rospy, clock, team, deadline, place_time=None):
     """Try to take one cube off the turntable. Returns the held-block record or None."""
-    width = width_mm(arm)
-    if not np.isfinite(width) or holding(width):
+    if fingers(arm) != "empty":
         raise RuntimeError("Inspect the gripper before starting a turntable pick.")
     side = 1 if team == "red" else -1
     center = np.array([0., side * .990])
@@ -587,9 +586,8 @@ def intercept(arm, detector, fk, rospy, clock, center, target, name, b, plan, de
         rospy.sleep(.02)
     width = grasp_block(arm, rospy, clock)
     note(arm, "turntable_grasp", name=name, width_mm=width, late_s=clock() - gate)
-    if not np.isfinite(width):
-        raise RuntimeError("Unknown finger width after turntable grasp.")
-    if not holding(width):
+    # Blind (gripper.FEEDBACK False): the grasp is assumed; the tower check counts the placement.
+    if feedback() and not holding(width):
         # Narrower than a block means the fingers closed on nothing (about 47 mm where the
         # controller stops at the grasp target, near 0 on a hand that closes fully). Wider
         # than a block (e.g. a cube caught across its diagonal) is the ambiguous case.

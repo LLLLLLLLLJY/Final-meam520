@@ -375,6 +375,37 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   turntable's 40 s (h3, h4, h12), a grasp misread as empty (h10, fixed in 10n), a turntable
   grasp that missed on a 3 s track (h11, fixed in 10p).
 
+## 11. A finger-width reading that stops the match (testing day, 2026-12-12)
+
+- **Problem.** On Panda-Robot-4 every `final.py` run ended right after ENTER, before the first
+  move: `'reason': 'start requires empty fingers'`, then `Static phase ended with uncertain
+  gripper state.` The fingers were open and empty. `run_static` refused to start unless the
+  finger sum from `get_gripper_state()['position']` was finite and outside 40-56 mm. The raw
+  reading was not printed, so whether it was NaN (the course `get_gripper_state()` returns `{}`
+  when the ArmController has no gripper, `core/interfaces.py`) or a finite value in that window
+  is **not known**. Every later grasp and release decision used the same reading and the same
+  stop-when-unknown rule (`static_stack.py`, `dynamic_pick.py`, `final.py`), so skipping only the
+  start check would have moved the stop to the first grasp.
+- **Fix.** `gripper.py` has a width-feedback flag. With feedback (default, and what Gazebo
+  gives) nothing changes. The run goes **blind** for good when the open hand does not read
+  between 70 and 85 mm at the start (`check_feedback`; the hand opens to 80 mm), or a reading
+  is NaN, or a reading stays within 0.5 mm through a whole close (at the open width) or a whole
+  open (below it). Blind: the fingers are taken to be where they were last commanded, each
+  gripper call waits for its action thread (bounded by the same timeouts) instead of a width,
+  every grasp is assumed to hold its block, and the camera's tower check (unchanged) decides
+  what counts as placed. A missed grasp then costs one empty carry, after which the block is
+  still on the source and is tried again. `fingers(arm)` ("held" / "empty") replaces the
+  open-coded width tests at every decision.
+- **Seen at a glance.** `final.py` prints the raw gripper state and finger sum before the START
+  prompt; `gripper_check` and `gripper_blind` events record it in the run log, and a blind run
+  prints one `WARNING: gripper width not usable (...)` line.
+- **Checked offline only** (mac-m5, no Gazebo: the VM was not reachable). `selftest.py`: the
+  31 earlier cases unchanged and 10 new ones (reading true / missing / half-scale / frozen, both
+  sides, plus two turntable picks blind), 41 of 41 pass. A full `final.run("match")` against
+  the same world, blind with 0, 1 and 2 forced missed grasps: the match runs its full time,
+  3 or 4 blocks end on the goal, no early stop. **Not checked:** Gazebo, the robot, how long the
+  real hand's open/close actions take (blind mode waits for them, up to 2.5 s / 1.8 s as before).
+
 ## Results so far (Gazebo, ground truth; red unless marked)
 
 | Run | Code | Score |
@@ -432,4 +463,5 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
 - 转盘：在观察位尽量晚做决定（提前约 10 秒预测，原来最多 35 秒）；拟合抗噪声，只在速度一致时使用更长的轨迹；到达时间带不确定度，时间只够抓最后一块时把要求从 2 倍标准差放宽到 1 倍。
 - 12/7 的 Gazebo 结果（15 场 180 秒比赛）：静态 3 块每场都叠好；10 场拿到转盘方块 6500 分，包括红蓝方的模拟真机相机（窄视场、噪声、重名、近处全盲）；5 场 3000 分，其中 3 场是转盘 40 秒内没有可抓的方块，2 场暴露了问题并已修（夹爪合拢途中被误判为抓空；只跟踪 3 秒就出手导致偏 30 mm）。离线自测 31 例全过。
 - 转盘阶段结束而手里是空的时候，剩余时间回去叠源平台上剩下的静态块，不再站着等（80 秒短测试里验证过，180 秒比赛末尾还没遇到）。
+- 12/12 测试日：真机每次按 ENTER 后直接结束，原因是开局检查认为夹爪读数不可信（手指其实张开且为空）。第 11 节：读数缺失、比例不对或不更新时不再停赛，改为“盲夹”模式继续比赛：按最后一次指令判断开合，抓取默认成功，放没放上由相机复查塔来判断。开局前打印原始夹爪读数。离线自测 41 例全过；未在 Gazebo 和真机上验证。
 - 待办：Ed 上问夹爪调用；最后一次上机按 README.txt 的顺序核对（observe、目标平台位置、pregrasp、pick、夹爪、移动时间）；第 10 节的改动都没有在真机上跑过。

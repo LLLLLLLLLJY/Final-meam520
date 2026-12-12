@@ -16,7 +16,7 @@ import numpy as np
 from kinematics.calculateFK import FK
 from kinematics.IK_position_null import IK
 from static_pick import VIEW, grasp_rotation, move, solve
-from gripper import grasp_block, holding, open_fingers, width_mm
+from gripper import check_feedback, feedback, fingers, grasp_block, holding, open_fingers, width_mm
 from perception import (BLOCK, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,
                         scan, snap_z)
 
@@ -218,7 +218,7 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
         current = fk.forward(arm.get_positions())[1][:3, 3]
     # Lift straight up first so the block clears its neighbours before any sideways motion.
     go(arm, fk, ik, [current[0], current[1], max(.47, current[2] + .07)], rotation)
-    if not holding(width_mm(arm)):
+    if fingers(arm) != "held":
         width = width_mm(arm)
         return dict(placed=0, released=0, empty=bool(np.isfinite(width) and width < 48.5),
                     tower=None, reason="block slipped during lift")
@@ -255,7 +255,7 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
     if deadline is not None and deadline - clock() < 4:
         raise RuntimeError("Placement window expired before release; keeping the gripper closed.")
     opened = open_fingers(arm, rospy, clock)
-    if not np.isfinite(opened) or opened < 66:
+    if feedback() and not opened >= 66:
         raise RuntimeError("Open command not confirmed.")
     book.released += 1
     book.pending = (dx, held["name"], support + [0., 0., held.get("height", .05) / 2])
@@ -334,9 +334,8 @@ def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refin
          shift_mm=None if shift is None else shift * 1000)
     descend(arm, fk, ik, xyz + [0, 0, .003], rotation)
     width = grasp_block(arm, rospy, clock)
-    if not np.isfinite(width):
-        raise RuntimeError("Unknown finger width after grasp.")
-    if not holding(width):
+    # Blind (gripper.FEEDBACK False): the grasp is assumed; the tower check counts the placement.
+    if feedback() and not holding(width):
         open_fingers(arm, rospy, clock)
         go(arm, fk, ik, xyz + [0, 0, .12], rotation)
         raise RuntimeError("Grasp closed on nothing ({:.1f} mm).".format(width))
@@ -383,10 +382,10 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         finished += 1
         removed += 1
     else:
-        width = width_mm(arm)
-        if not np.isfinite(width) or holding(width):
-            return dict(placed=0, tower=None, empty=False, reason="start requires empty fingers")
-        open_fingers(arm, rospy, clock)
+        # The operator confirmed empty fingers at START. Was: a width that did not read as
+        # empty fingers stopped the match before the first move (robot, 2026-12-12); now it
+        # ends width feedback for the run instead (gripper.check_feedback, FIXES.md 11).
+        check_feedback(arm, rospy, clock)
     reason = "static phase complete"
     while not rospy.is_shutdown():
         if finished >= max_blocks:
@@ -458,15 +457,13 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         except RuntimeError as exc:
             tries.add(p[:3, 3])
             width = width_mm(arm)
-            note(arm, "static_error", name=n, error=str(exc), width_mm=width,
+            state = fingers(arm)
+            note(arm, "static_error", name=n, error=str(exc), width_mm=width, fingers=state,
                  tries=tries.count(p[:3, 3]))
             if hard_deadline is not None and hard_deadline - clock() < 8:
-                return dict(placed=book.verified, released=book.released, empty=not holding(width),
+                return dict(placed=book.verified, released=book.released, empty=state != "held",
                             tower=None, reason="match time over: " + str(exc))
-            if not np.isfinite(width):
-                return dict(placed=book.verified, released=book.released, empty=False,
-                            tower=None, reason="unknown finger width: " + str(exc))
-            if holding(width):
+            if state == "held":
                 # Still holding the block: one more placement attempt, then give up holding it.
                 try:
                     result = place_dynamic(arm, detector, fk, ik, rospy, clock, team,
