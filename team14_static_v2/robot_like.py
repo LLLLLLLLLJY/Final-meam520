@@ -38,6 +38,9 @@ IMAGE = (800, 448)
 FOCAL, CENTER = (629.6, 628.4), (406.1, 244.6)
 TAG = .0472                 # 37.73 mm tag plus its white border (tags.yaml, tag36h11)
 RECT_AXES = np.array([[0., 0., 1.], [1., 0., 0.], [0., 1., 0.]])   # robot z axis = Gazebo x axis
+# The course vision node since 2026-12-11 (upstream 4b5d135) relabels a rectangle's frame by
+# H_FIX_RECT (long axis back on x) and names it rect<i>_*: node="1211" below.
+H_FIX_RECT = np.array([[0., 1., 0.], [0., 0., 1.], [1., 0., 0.]])
 CUBE_TURNS = [np.array(m, float) for m in
               (np.eye(3)[list(p)] * np.array(s)[:, None]
                for p in itertools.permutations(range(3)) for s in itertools.product((1, -1), repeat=3))
@@ -55,14 +58,15 @@ def small_rotation(vector):
 
 class RobotLikeDetector:
     def __init__(self, detector, clock, mount="red", zoom=1., noise=1., latency=.12, drop=.1,
-                 share=False, seed=0, near=0.):
+                 share=False, seed=0, near=0., node="1122"):
         self.detector, self.clock = detector, clock
         self.mount, self.zoom, self.noise = MOUNT[mount], float(zoom), float(noise)
         self.latency, self.drop, self.share, self.seed = float(latency), float(drop), bool(share), int(seed)
         self.rng = np.random.default_rng(seed)
         self.near = float(near)
+        self.node = str(node)       # "1122": all blocks named cube*, rect long axis z; "1211": see H_FIX_RECT
         self.settings = dict(mount=mount, zoom=zoom, noise=noise, latency=latency, drop=drop,
-                             share=share, seed=seed, near=near)
+                             share=share, seed=seed, near=near, node=node)
         # Fixed calibration error of the mount: about half a degree and 3 mm at noise 1.
         self.bias = np.eye(4)
         self.bias[:3, :3] = small_rotation(self.rng.normal(0, np.radians(.35), 3) * self.noise)
@@ -113,7 +117,9 @@ class RobotLikeDetector:
         if not self.visible(pose, rect) or self.rng.random() < self.drop:
             return None
         key = zlib.crc32(name.encode()) + self.seed
-        turn = RECT_AXES if rect else CUBE_TURNS[key % len(CUBE_TURNS)]
+        turn = CUBE_TURNS[key % len(CUBE_TURNS)]
+        if rect:
+            turn = RECT_AXES @ H_FIX_RECT if self.node == "1211" else RECT_AXES
         depth = pose[2, 3]
         noisy = np.eye(4)
         wobble = self.rng.normal(0, np.radians(1.5), 3) * self.noise
@@ -127,6 +133,8 @@ class RobotLikeDetector:
             0, [.002 * depth / .3, .002 * depth / .3, .012 * depth])
         kind = "static" if "static" in name else "dynamic"
         index = "".join(ch for ch in name.split("_")[0] if ch.isdigit())
+        if self.node == "1211":
+            return "{}{}_{}".format("rect" if rect else "cube", index, kind), self.bias @ noisy
         if rect and self.share and taken.get(kind):
             index = taken[kind]
         return "cube{}_{}".format(index, kind), self.bias @ noisy
@@ -148,7 +156,7 @@ class RobotLikeDetector:
 def parse(text):
     """'mount=blue,zoom=1.3,share=1' -> keyword arguments for RobotLikeDetector."""
     kinds = dict(mount=str, zoom=float, noise=float, latency=float, drop=float, near=float,
-                 share=lambda v: v not in ("0", "false", ""), seed=int)
+                 share=lambda v: v not in ("0", "false", ""), seed=int, node=str)
     out = {}
     for item in filter(None, (text or "").split(",")):
         key, _, value = item.partition("=")

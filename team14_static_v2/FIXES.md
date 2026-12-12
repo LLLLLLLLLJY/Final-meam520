@@ -406,6 +406,42 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   3 or 4 blocks end on the goal, no early stop. **Not checked:** Gazebo, the robot, how long the
   real hand's open/close actions take (blind mode waits for them, up to 2.5 s / 1.8 s as before).
 
+## 12. Course updates before the competition (2026-12-12)
+
+- **Start block (Ed #224, 2026-12-10).** The TAs run `python final.py` in `labs/final/` and
+  check that `final.py` contains the start code's block: `arm.safe_move_to_position(start_position)`,
+  the team banner, `input("\nWaiting for start... Press ENTER to begin!\n")`, `print("Go!\n")`.
+  Any other motion before that `input()` disqualifies. Our entry had its own prompt and no start
+  move. Now `competition_entry.py` (installed as `labs/final/final.py`; same file as the
+  repository's top-level `final.py`) contains the block word for word and calls
+  `team14_static_v2/final.py`: `prepare()` (arguments, ROS node, arm, camera, the gripper
+  reading; no motion), then the block, then `play()` (clock, perception and every move). A
+  direct run of `team14_static_v2/final.py` goes through the same block (`on_your_mark`), except
+  the Gazebo `*-held` stages. Submission (same post): a zip with `labs/` and `lib/`, Gradescope
+  by 2026-12-12 23:59; elimination teams may update at lunch.
+- **Vision node and interface (upstream `4b5d135`, 2026-12-11 "rectangular updates").**
+  `getBlockPose.py` now relabels a rectangle's frame by `H_FIX_RECT` so its long side is the pose
+  x axis, "matches the sim model"; `core/interfaces.py` names blocks by the type the node sends,
+  so rectangles arrive as `rect<i>_static` / `rect<i>_dynamic` (before: all `cube<i>_*`, long
+  side on z). `rect_rotation` used z on hardware, which on the new node is vertical for a lying
+  rectangle: the rectangle was skipped (offline: 3 layers instead of 4). Now the long side is x
+  for Gazebo and for any detection named `rect*`, z only for a rectangle found by geometry under
+  all-`cube` names (the old node). Both node versions are in `robot_like.py` (`node=1211`) and
+  `selftest.py` (two new cameras): 49 of 49 pass. Assumption: the robot machines run the
+  node and the interface from the same commit; a mix would pick the wrong axis.
+  Also in that commit: `H_ee_camera` on hardware is now one value for both robots (the former
+  red value); the code reads it through `get_H_ee_camera()` and needs no change.
+- **Gripper (Ed #227, 2026-12-11).** The TAs changed `open_gripper` on the robot machines (no
+  team change needed) and may shorten `close_gripper`'s 15 s wait; no calls to `arm._gripper`
+  or franka_interface internals. The code calls only `open_gripper()` / `close_gripper()`
+  (default `--gripper course`), each in a helper thread, and does not wait for an action to
+  return while it has a usable width; blind (section 11) it waits at most 2.5 s / 1.8 s.
+- **Checked** (mac-m5, offline): the entry run end to end against `selftest`'s world with ROS,
+  `core.interfaces` and `core.utils` stubbed, course gripper mode, hardware and sim, readings
+  true / missing / half / frozen: one move (start position) and no gripper command before
+  ENTER, the match after it. All files parse as Python 3.8 (Ubuntu 20.04). **Not checked:**
+  Gazebo (VM unreachable) and the robot.
+
 ## Results so far (Gazebo, ground truth; red unless marked)
 
 | Run | Code | Score |
@@ -464,4 +500,5 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
 - 12/7 的 Gazebo 结果（15 场 180 秒比赛）：静态 3 块每场都叠好；10 场拿到转盘方块 6500 分，包括红蓝方的模拟真机相机（窄视场、噪声、重名、近处全盲）；5 场 3000 分，其中 3 场是转盘 40 秒内没有可抓的方块，2 场暴露了问题并已修（夹爪合拢途中被误判为抓空；只跟踪 3 秒就出手导致偏 30 mm）。离线自测 31 例全过。
 - 转盘阶段结束而手里是空的时候，剩余时间回去叠源平台上剩下的静态块，不再站着等（80 秒短测试里验证过，180 秒比赛末尾还没遇到）。
 - 12/12 测试日：真机每次按 ENTER 后直接结束，原因是开局检查认为夹爪读数不可信（手指其实张开且为空）。第 11 节：读数缺失、比例不对或不更新时不再停赛，改为“盲夹”模式继续比赛：按最后一次指令判断开合，抓取默认成功，放没放上由相机复查塔来判断。开局前打印原始夹爪读数。离线自测 41 例全过；未在 Gazebo 和真机上验证。
+- 12/12 课程更新：入口 `labs/final/final.py` 现在原样包含课程要求的开场代码段（移到 start_position、队伍横幅、`Waiting for start...`），回车前除这一步外不动；课程视觉节点 12/11 更新后长方块改名为 rect*、长轴改到 x，代码按名字选长轴（第 12 节）。离线自测 49 例全过，入口用模拟 ROS 跑通；未在 Gazebo 和真机上验证。
 - 待办：Ed 上问夹爪调用；最后一次上机按 README.txt 的顺序核对（observe、目标平台位置、pregrasp、pick、夹爪、移动时间）；第 10 节的改动都没有在真机上跑过。

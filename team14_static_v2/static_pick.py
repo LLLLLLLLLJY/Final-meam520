@@ -62,7 +62,8 @@ def run_debug(stage, team, arm, detector, rospy, clock):
         return {"static_seen": len(choices)}
     name, pose = max(choices, key=lambda item: (layer(item[1][2, 3]), item[0] in rects))
     environment = getattr(arm, "environment", "sim")
-    refine = (lambda q: rect_rotation(q, environment)) if name in rects else grasp_rotation
+    refine = ((lambda q: rect_rotation(q, environment, "rect" in name.lower()))
+              if name in rects else grasp_rotation)
     rotation = refine(pose)
     if rotation is None:
         raise RuntimeError("Rectangle pose not as expected (long axis not horizontal).")

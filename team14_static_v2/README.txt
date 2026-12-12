@@ -21,10 +21,15 @@ unzip "$HOME/Downloads/Team14_Final_Project.zip" -d "$stage"
 bash "$stage/team14_static_v2/install.sh"
 
 正式比赛入口
-从解压出的 team14_static_v2 目录执行 bash install.sh --competition。
-这会同时安装项目文件夹和课程 labs/final/final.py 入口，并备份已有入口。
-启动课程环境、进入 labs/final 后运行 python3 final.py，按 Enter 开始一场新的比赛。
-压缩包最外层的 final.py 是同一个课程入口，需要与 team14_static_v2 同级。
+Gradescope 提交的 zip 里有 labs/ 和 lib/ 两个文件夹（Ed #224）。
+labs/final/final.py 是课程入口，labs/final/team14_static_v2/ 是项目代码，两者同级。
+本代码不使用 lib/，提交里放课程模板的 lib/。
+TA 进入 labs/final 后运行 python final.py。程序先移动到 start_position，打印队伍横幅，
+停在 "Waiting for start... Press ENTER to begin!"，TA 按 Enter 后比赛开始。
+回车前屏幕会打印夹爪读数（Gripper state，张开时两指之和约 80 mm）。读数不可用时，
+比赛开始后会打印一行 WARNING，并在不依赖夹爪读数的模式下继续（FIXES.md 第 11 节）。
+在实验室电脑上也可以从解压出的 team14_static_v2 目录执行 bash install.sh --competition，
+同时安装项目文件夹和 labs/final/final.py 入口，并备份已有入口。
 
 新开一场 Gazebo 仿真
 终端一：source ~/meam520_ws/devel_isolated/setup.bash

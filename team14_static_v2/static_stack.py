@@ -284,14 +284,18 @@ def find_rectangles(blocks, source):
     return rects
 
 
-def rect_rotation(pose, environment):
+def rect_rotation(pose, environment, labeled=False):
     """Grasp across the 50 mm side of a lying rectangle.
 
     Which pose axis is the 100 mm side depends on who wrote the pose: the Gazebo spawner uses the
-    block's x axis; the hardware vision node (getBlockPose.py, make_rect_offsets) uses its z axis.
+    block's x axis, and so does the course vision node since 2026-12-11 (upstream 4b5d135,
+    getBlockPose.py H_FIX_RECT "long axis is X (matches the sim model)"), which in the same commit
+    started naming rectangles rect<i>_* (core/interfaces.py). The node before it named every block
+    cube<i>_* and put the long side on z. So: a detection named rect* or from Gazebo -> x; a
+    rectangle found only by geometry on hardware -> z (FIXES.md 12).
     Returns None when that axis is not horizontal (pose not as expected).
     """
-    axis = pose[:3, 0] if environment == "sim" else pose[:3, 2]
+    axis = pose[:3, 0] if environment == "sim" or labeled else pose[:3, 2]
     if abs(axis[2]) > .3:
         return None
     yaw = np.arctan2(axis[1], axis[0])
@@ -442,7 +446,8 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
         # rectangle (the widest base), then the rest.
         n, p = max(choices, key=lambda item: (layer(item[1][2, 3]), is_rect(item)))
         rect = is_rect((n, p))
-        refine = (lambda q: rect_rotation(q, environment)) if rect else grasp_rotation
+        refine = ((lambda q, labeled="rect" in n.lower(): rect_rotation(q, environment, labeled))
+                  if rect else grasp_rotation)
         rotation = refine(p)
         if rotation is None:
             note(arm, "skip_block", name=n, why="rectangle long axis not horizontal")

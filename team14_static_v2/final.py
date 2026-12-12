@@ -102,10 +102,15 @@ def run(stage, team, arm, detector, rospy, clock, trial, deadline, static_blocks
     return results
 
 
-def main(competition=False):
+# Course start code (Ed #224, 2026-12-10): the only motion allowed before the match starts.
+START_POSITION = [-0.01779206, -0.76012354, 0.01978261, -2.34205014, 0.02984053, 1.54119353,
+                  0.75344866]
+
+
+def prepare(competition=False):
+    """Everything before the course start block: arguments, ROS node, arm, camera. No motion."""
     import rospy
     from core.interfaces import ArmController, ObjectDetector
-    from core.utils import time_in_seconds
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", nargs="?", choices=STAGES, default="match")
@@ -157,10 +162,36 @@ def main(competition=False):
     raw = arm_real.get_gripper_state()
     print("Gripper state:", raw, "| finger sum (mm):", round(gripper.width_mm(arm_real), 1),
           flush=True)
-    msg = ("Confirm cube4_static is held above its source and the goal platform is empty."
-           if args.stage.endswith("-held") else "Confirm the starting state and empty fingers.")
-    input(msg + " Press ENTER to START: ")
-    # The clock, perception, scoring decisions and all moves start after ENTER.
+    return dict(args=args, arm=arm_real, detector=detector_real, team=team, mode=mode)
+
+
+def on_your_mark(match):
+    """The course start block, as the start code gives it (Ed #224: must be in final.py)."""
+    arm, team = match["arm"], match["team"]
+    if match["args"].stage.endswith("-held"):
+        # Gazebo test scene with cube4_static already lifted: moving would drop it.
+        input("Confirm cube4_static is held above its source and the goal platform is empty."
+              " Press ENTER to START: ")
+        return
+    start_position = np.array(START_POSITION)
+    arm.safe_move_to_position(start_position) # on your mark!
+
+    print("\n****************")
+    if team == 'blue':
+        print("** BLUE TEAM  **")
+    else:
+        print("**  RED TEAM  **")
+    print("****************")
+    input("\nWaiting for start... Press ENTER to begin!\n") # get set!
+    print("Go!\n") # go!
+
+
+def play(match):
+    """The match itself, from the moment ENTER was pressed: clock, perception and all moves."""
+    import rospy
+    from core.utils import time_in_seconds
+    args, arm_real, detector_real = match["args"], match["arm"], match["detector"]
+    team, mode = match["team"], match["mode"]
     from static_stack import GOAL_Y
     goal_y = GOAL_Y[mode] if args.goal_y is None else args.goal_y
     robot_like = None
@@ -188,6 +219,12 @@ def main(competition=False):
         raise
     trial.finish("finished", details)
     print("Run result:", details)
+
+
+def main(competition=False):
+    match = prepare(competition)
+    on_your_mark(match)
+    play(match)
 
 
 if __name__ == "__main__":

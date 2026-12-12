@@ -188,6 +188,9 @@ CAMERAS = {
     "blue, 30 % narrower": dict(mount="blue", zoom=1.3, noise=1.5, share=True, seed=3),
     "red, noise x2.5": dict(mount="red", zoom=1.15, noise=2.5, drop=.3, share=True, seed=4),
     "blue, blind below 0.3 m": dict(mount="blue", noise=1., share=True, seed=5, near=.30),
+    # The course vision node of 2026-12-11: rectangles named rect*, long axis on x (FIXES.md 12).
+    "red, node 12-11": dict(mount="red", noise=1., seed=6, node="1211"),
+    "blue, node 12-11": dict(mount="blue", noise=1., seed=7, node="1211"),
 }
 
 
