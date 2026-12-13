@@ -134,6 +134,9 @@ class RobotLikeDetector:
         kind = "static" if "static" in name else "dynamic"
         index = "".join(ch for ch in name.split("_")[0] if ch.isdigit())
         if self.node == "1211":
+            if rect:
+                # Ed #229: the robots' node reports a rectangle turned 90 deg about the vertical.
+                noisy[:3, :3] = np.array([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]]) @ noisy[:3, :3]
             return "{}{}_{}".format("rect" if rect else "cube", index, kind), self.bias @ noisy
         if rect and self.share and taken.get(kind):
             index = taken[kind]

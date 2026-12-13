@@ -621,3 +621,21 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   | red, mount off, check disabled | af7a33d | 2250 | pads came down on the rectangle 3 times, match went on |
 | red, normal | af7a33d | 6500 | 3 static + 1 turntable; mount check 0.0 mm; a rospy thread traceback after `Run result` at exit (shutdown noise) |
 
+
+## 18. Ed #229 rectangle turn on hardware; turntable may sit above the simulated one (2026-12-12, 23:00)
+
+- **Ed #229 (staff, 2026-12-11).** On hardware the vision node reports a rectangle turned
+  90 deg about the vertical: "if the real block long axis is on world X, the reported long
+  axis is on world Y". Teams asked for the node to stay as it is; the course getBlockPose.py
+  (upstream 4b5d135) marks its `H_FIX_RECT` "WRONG" and gives a z rotation as the fix.
+  `rect_rotation` now turns the reported x axis by 90 deg about z for a `rect*` detection on
+  hardware (`static_stack.RECT_HW_TURN = True`; set False if the node is fixed). Gazebo is
+  unchanged. The robot-like camera of node 12-11 now reports rectangles turned the same way.
+  Offline, 180 s, node 12-11 cameras: without the turn the rectangle is never placed (3 static,
+  no turntable cube, red and blue); with it, 3 static + 1 turntable cube in both.
+- **Ed #232 (staff answer 2026-12-12 21:19, 22:12).** The turntable was raised on a box of
+  about 0.1 m and "sits higher than the table surface". `table_z` accepted measured heights
+  only up to 50 mm above nominal; now up to `TABLE_ABOVE` = 150 mm (ring detections up to
+  180 mm are recorded). Offline, 300 s, turntable +50 mm and +100 mm, Gazebo-like and node
+  12-11 cameras: height measured to the mm, 1-2 turntable cubes placed.
+- selftest 51 of 51.

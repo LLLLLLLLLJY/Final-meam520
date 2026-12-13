@@ -308,6 +308,13 @@ def find_rectangles(blocks, source):
     return rects
 
 
+# Ed #229 (staff, 2026-12-11): on hardware the vision node reports a rectangle turned 90 deg
+# about the vertical ("if the real block long axis is on world X, the reported long axis is on
+# world Y"); the node stays as it is for the competition, and the course getBlockPose.py marks
+# its H_FIX_RECT "WRONG" with a z rotation as the fix. Set False if the node gets fixed.
+RECT_HW_TURN = True
+
+
 def rect_rotation(pose, environment, labeled=False):
     """Grasp across the 50 mm side of a lying rectangle.
 
@@ -320,6 +327,8 @@ def rect_rotation(pose, environment, labeled=False):
     Returns None when that axis is not horizontal (pose not as expected).
     """
     axis = pose[:3, 0] if environment == "sim" or labeled else pose[:3, 2]
+    if labeled and environment != "sim" and RECT_HW_TURN:
+        axis = np.array([-axis[1], axis[0], axis[2]])      # Ed #229: turn 90 deg about z
     if abs(axis[2]) > .3:
         return None
     yaw = np.arctan2(axis[1], axis[0])

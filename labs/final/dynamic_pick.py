@@ -66,11 +66,13 @@ HOVER_TRUST_S = 2.         # largest arrival-time correction accepted from the h
 MAX_SHIFT = .10            # farthest the watch pose moves upstream along the arc (m)
 HEIGHT_GATE = .03          # a turntable block's measured center is this close to its true height
 # Turntable height (FIXES.md 16). Ed #232 (2026-12-12): a team measured the real turntable well
-# below the simulated 0.200 m. The grasp height stays nominal unless the camera, its own z
+# below the simulated 0.200 m; staff then raised it on a box of about 0.1 m, so it may now sit
+# above it: measured heights up to TABLE_ABOVE over nominal are accepted. The grasp height stays nominal unless the camera, its own z
 # error taken off with the platforms' bottom blocks, puts the turntable cubes HEIGHT_SHIFT or
 # more away, consistently. Never lower than the course safety layer allows (gripper z 0.05 m).
 HEIGHT_SHIFT = .010
 MIN_GRASP_Z = .06
+TABLE_ABOVE = .15
 _heights = []              # measured centers of blocks on the turntable ring, this run
 _table = {"z": None}       # last height used, for the log
 # Latest arrival worth committing to. The watch-pose speed is good to a few per cent, so an
@@ -203,7 +205,7 @@ def table_z():
         m = float(np.median(recent)) - bias
         spread = float(np.median(np.abs(recent - np.median(recent))))
         if (abs(m - nominal) >= HEIGHT_SHIFT and spread < .008
-                and MIN_GRASP_Z <= m + .003 and m < nominal + .05):
+                and MIN_GRASP_Z <= m + .003 and m < nominal + TABLE_ABOVE):
             z = m
     if _table["z"] is None or abs(z - _table["z"]) > .002:
         _table["z"] = z
@@ -226,7 +228,7 @@ def observe_tracks(arm, detector, fk, rospy, clock, center, duration, tracks=Non
                 continue
             # Depth is the noisiest part of a tag pose: the gate is wide and the grasp height
             # is the turntable's (table_z), not this block's measured one.
-            if 0. < pose[2, 3] < SURFACE_Z + BLOCK / 2 + .08:
+            if 0. < pose[2, 3] < SURFACE_Z + BLOCK / 2 + TABLE_ABOVE + .03:
                 _heights.append(float(pose[2, 3]))
             if abs(pose[2, 3] - table_z()) > HEIGHT_GATE:
                 continue
