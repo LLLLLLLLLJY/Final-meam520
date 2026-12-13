@@ -606,4 +606,17 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   over the goal platform below 0.45 m, release it there (`dropped_on_goal`) and go on with
   the match. Not when the hold is deliberate (height limit, no time left).
 - **Tests.** selftest 51 of 51 (the offline world has no contact, so it cannot show the
-  original failure); Gazebo rerun below.
+  original failure).
+- **Gazebo, course VM, 2026-12-12, 180 s matches, ground-truth score from /gazebo/model_states**
+  (submission zip run from its own folder; faults injected by a test wrapper, not submitted):
+
+  | Match | Code | Score | Notes |
+  |---|---|---|---|
+  | red, normal | 69b10d7 | 4750 | 4 static; mount check 0.0 mm, not applied; turntable timing miss |
+  | red, mount 30/16/16 mm off | 69b10d7 | 1750 | check found (-30.08, +16.39); ended at 78 s holding (this section) |
+  | red, no finger reading | 69b10d7 | 6500 | blind from the first open; 3 static + 1 turntable |
+  | red, mount 30/16/16 mm off | af7a33d | 4750 | 4 static |
+  | blue, normal | af7a33d | 4750 | turntable controller failed to start (sim), 4 static |
+  | red, frozen finger reading | af7a33d | 3000 | one wasted grasp, probe, blind; no time left for the turntable |
+  | red, mount off, check disabled | af7a33d | 2250 | pads came down on the rectangle 3 times, match went on |
+
