@@ -639,3 +639,6 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   180 mm are recorded). Offline, 300 s, turntable +50 mm and +100 mm, Gazebo-like and node
   12-11 cameras: height measured to the mm, 1-2 turntable cubes placed.
 - selftest 51 of 51.
+- Gazebo check (course VM, 2026-12-12): the 3 rectangles' true poses from /gazebo/model_states,
+  turned 90 deg about z as Ed #229 describes, through the hardware branch: fingers across the
+  50 mm side for all 3 with `RECT_HW_TURN = True`, across the 100 mm side with False.
