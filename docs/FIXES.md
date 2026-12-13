@@ -561,3 +561,25 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
 - **Not known.** Whether the robots' cameras were re-mounted to match the one value, and how
   far a real tag pose's errors (rotation flips, depth) bias the estimate. `MOUNT_CHECK = False`
   at the top of `static_stack.py` turns it off.
+
+## 16. Turntable height from the camera, checked against the platforms (2026-12-12)
+
+- **Problem.** Ed #232 (2026-12-12, a team, no staff answer yet): the real turntable is well
+  below the simulated 0.200 m. The turntable grasp used the nominal height, and detections more
+  than 30 mm from it were dropped (`HEIGHT_GATE`). Offline, turntable 20 mm lower: every grasp
+  closes above the cube's middle and misses (0 turntable cubes, 5-6 attempts); 40 mm lower:
+  no detection passes the gate (0 turntable cubes).
+- **Method.** Every ring detection's measured center height is kept (`_heights`). The camera's
+  own z error is measured on the platforms: bottom-layer blocks in every platform scan
+  (`perception.GROUND`) against the nominal 0.225 m; their median difference is taken off the
+  turntable median. The measured height replaces the nominal one, for the gate and the grasp,
+  when it is 10 mm or more away, the spread is under 8 mm, there are 20 or more samples, the
+  bias is known (3 or more bottom-layer blocks), the grasp stays at or above 0.06 m (the course
+  safety layer refuses any move with the gripper below 0.05 m), and it is not above nominal
+  plus 50 mm. Printed once: `Turntable cubes measured at z = ...`.
+- **Results (offline, full matches, 300 s).** Turntable -20 mm: 0 -> 2 turntable cubes on the
+  goal; -40 mm: 0 -> 2; nominal: unchanged (2). Estimates within 1-2 mm of the truth in the
+  Gazebo-like and robot-like cameras. Blue robot with the single course mount (camera z 16 mm
+  off): nominal turntable kept; -30 mm measured 0.196 m (true 0.195). selftest 51 of 51.
+- **Assumes** the static platforms are at the nominal height. If they are not, the turntable
+  estimate is off by the same amount (and so are the static grasps, which use the layer grid).

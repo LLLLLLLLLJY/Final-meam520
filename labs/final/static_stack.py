@@ -18,7 +18,7 @@ from lib.IK_position_null import IK
 from static_pick import VIEW, grasp_rotation, move, solve
 from gripper import (check_feedback, check_live, feedback, fingers, grasp_block, holding,
                      open_fingers, width_mm)
-from perception import (BLOCK, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,
+from perception import (BLOCK, GROUND, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,
                         scan, snap_z)
 
 DOWN = np.diag([1., -1., -1.])   # tool z pointing down, fingers closing along base y
@@ -149,7 +149,10 @@ def capture(arm, detector, fk, ik, rospy, clock, team, goal, offset=(0., 0.)):
     surface = [center[0], center[1], SURFACE_Z - BLOCK / 2]
     go(arm, fk, ik, look_position(detector, DOWN, surface, VIEW_CAMERA_Z - SURFACE_Z), DOWN,
        view_pose(team))
-    return scan(arm, detector, fk, rospy, clock)
+    blocks = scan(arm, detector, fk, rospy, clock)
+    GROUND.extend(float(p[2, 3]) for p in blocks.values()
+                  if abs(p[2, 3] - (SURFACE_Z + BLOCK / 2)) < BLOCK / 2)
+    return blocks
 
 
 def tower(blocks, goal):

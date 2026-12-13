@@ -15,6 +15,17 @@ a full measured orientation:
 import numpy as np
 
 SURFACE_Z = .200     # top of the platforms and of the turntable in the base frame (handout 2)
+# Camera height check (FIXES.md 16): heights of bottom-layer blocks on the platforms as the
+# camera measures them. Their median minus the nominal height is the camera's own z error, to
+# be taken off a measured turntable height.
+GROUND = []
+
+
+def ground_bias():
+    """Camera z error from the platforms' bottom-layer blocks, or None before 3 are seen."""
+    if len(GROUND) < 3:
+        return None
+    return float(np.median(GROUND)) - (SURFACE_Z + BLOCK / 2)
 BLOCK = .050         # block edge; a rectangle is 2 x 1 x 1 of these
 SETTLE_S = .15       # camera latency after a move has returned (the course move already pauses)
 SAME_BLOCK = .025    # detections of one block agree to this (m); block centers are >= 50 mm apart

@@ -50,8 +50,10 @@ class Log:
 class World:
     """Blocks, clock, arm and gripper. Also the arm and rospy objects the match code is given."""
 
-    def __init__(self, team="red", omega=.04, seed=0, goal_y=.169, reading="true", pads="raise"):
+    def __init__(self, team="red", omega=.04, seed=0, goal_y=.169, reading="true", pads="raise",
+                 table_dz=0.):
         rng = np.random.default_rng(seed)
+        self.table_z = .225 + table_dz             # turntable cube centers (Ed #232: lower IRL)
         self.reading = reading
         # pads="block": a pad that comes down on a block stops there and the fingers cannot
         # close (the robot, 2026-12-12) instead of failing the test.
@@ -86,7 +88,7 @@ class World:
         center = np.array([0., self.side * .99])
         for name, (a0, r, yaw) in self.dynamic.items():
             a = a0 + self.omega * self.t
-            out[name] = self.pose(center + r * np.array([np.cos(a), np.sin(a)]), .225, a + yaw)
+            out[name] = self.pose(center + r * np.array([np.cos(a), np.sin(a)]), self.table_z, a + yaw)
         if self.held:
             T = out[self.held].copy()
             T[:3, 3] = self.tool()[:3, 3] - [0, 0, .003]
@@ -214,6 +216,9 @@ def setup(team, camera, **world):
     gripper.FEEDBACK, gripper._last = True, "open"     # a fresh run, as at each final.py start
     gripper._live, gripper._stuck = False, False
     static_stack._mount.update(done=False, tries=0)
+    import perception, dynamic_pick
+    del perception.GROUND[:], dynamic_pick._heights[:]
+    dynamic_pick._table["z"] = None
     w = World(team, **world)
     detector = RobotLikeDetector(Camera(w), w.clock, **CAMERAS[camera])
     return w, detector
