@@ -558,6 +558,9 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   (-28, 17), (-32, 17), (-33, 9), (-26, 9) mm against a true (-30, 16) mm. Correct mount:
   estimate 1.2 mm, not applied, cost 5-11 s. Shifts of 15-25 mm in x or y: corrected, 4 layers.
   selftest 51 of 51.
+- **Match cost (offline, 180 s matches, final.run).** Correct mounts, 5 cameras x 2 teams: 3
+  static + 1 turntable cube in all 10, with and without the check. Blue robot with the single
+  course mount: 0 blocks without, 2 static with.
 - **Not known.** Whether the robots' cameras were re-mounted to match the one value, and how
   far a real tag pose's errors (rotation flips, depth) bias the estimate. `MOUNT_CHECK = False`
   at the top of `static_stack.py` turns it off.
