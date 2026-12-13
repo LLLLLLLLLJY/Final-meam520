@@ -16,7 +16,8 @@ import numpy as np
 from lib.calculateFK import FK
 from lib.IK_position_null import IK
 from static_pick import VIEW, grasp_rotation, move, solve
-from gripper import check_feedback, feedback, fingers, grasp_block, holding, open_fingers, width_mm
+from gripper import (check_feedback, check_live, feedback, fingers, grasp_block, holding,
+                     open_fingers, width_mm)
 from perception import (BLOCK, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,
                         scan, snap_z)
 
@@ -353,6 +354,7 @@ def recover(arm, fk, ik, rospy, clock):
         ee = fk.forward(arm.get_positions())[1]
         if ee[2, 3] < .40:
             go(arm, fk, ik, ee[:3, 3] + [0, 0, .10], ee[:3, :3])
+        check_live(arm, rospy, clock)        # after a close that did not move the fingers
     except RuntimeError as exc:
         note(arm, "recover_failed", error=str(exc))
 

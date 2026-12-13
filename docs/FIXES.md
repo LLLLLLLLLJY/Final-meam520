@@ -508,3 +508,26 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   profile behind the turntable timing (fix 9). Nothing in section 10 was run on a robot.
 - Ed question for the staff: `vision_cb` ignores the new `type` field and cube/rectangle indices
   collide in block names on hardware (fix 6).
+
+## 14. A close that cannot move is a missed grasp, not a dead reading (2026-12-12)
+
+- **Problem.** Robot day, second machine: the arm went down, a pad came down on the cube, the
+  fingers did not close and the arm went back up. With a pad resting on the block the fingers
+  cannot move, so the width stays at the open width through the close. Section 11 read exactly
+  that as "the width does not follow the commands" and switched the whole run to blind mode,
+  throwing away a live reading on the first bad grasp.
+- **Cause of the offset (offline, not confirmed on a robot).** `tools/selftest.py` world, blue
+  robot's camera mount, interface reporting the red mount (course commit 4b5d135 gives both
+  teams one `H_ee_camera`): the grasp is 15-20 mm off across the pads and a pad lands on the
+  cube; the static phase places nothing. Extrinsic sweep, red robot: an error of 15 mm along
+  the camera y axis already puts a pad on the cube; x and z tolerate 15-20 mm.
+- **Fix.** `grasp_block` no longer goes blind when the width stays open: it logs
+  `close_did_not_move` and the grasp fails as a miss. `recover()` (after lifting) calls
+  `check_live`: if the width has never followed a command this run, it closes once in free air.
+  Fingers that move mean the reading is live (keep it); still the same width means the reading
+  does not follow (go blind, as section 11). An open that stays below 70 mm still goes blind at
+  once, since nothing between the fingers stops an open.
+- **Cost.** A frozen reading is now found one missed grasp later (selftest `reading frozen`:
+  6 grasps for 4 layers instead of 4).
+- **Tests.** `selftest.py` `pads` cases (World `pads="block"`: a pad on a block stops the
+  fingers): the reading stays in use, at most one probe. 51 of 51 cases pass.

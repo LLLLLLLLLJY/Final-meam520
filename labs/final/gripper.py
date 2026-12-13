@@ -45,6 +45,8 @@ FEEDBACK = True
 OPEN_MAX_MM = 85.0    # the Panda hand opens to 80 mm; a wider reading is not the finger gap
 FROZEN_MM = 0.5       # a reading that moves less than this through a command is not live
 _last = "open"        # last finger command sent: "open" or "close"
+_live = False         # the width has followed a finger command at least once this run
+_stuck = False        # the last close left the width at the open width (blocked, or not live)
 
 
 def held_mm():
@@ -150,9 +152,17 @@ def open_fingers(arm, rospy, clock, timeout=2.5):
         width = width_mm(arm)
     if not np.isfinite(width):
         go_blind(arm, "no finger positions after an open")
-    elif width < OPEN_MIN_MM and abs(width - before) < FROZEN_MM:
+    elif abs(width - before) >= FROZEN_MM:
+        _followed()
+    elif width < OPEN_MIN_MM:
+        # Nothing between the fingers stops them opening: the reading did not follow.
         go_blind(arm, "width stayed at {:.1f} mm through an open".format(width))
     return width
+
+
+def _followed():
+    global _live
+    _live = True
 
 
 def grasp_block(arm, rospy, clock, timeout=1.5):
@@ -184,12 +194,36 @@ def grasp_block(arm, rospy, clock, timeout=1.5):
         rospy.sleep(0.1)
         latest = width_mm(arm)
         if abs(latest - width) < 0.3 and latest <= held_mm()[1]:
+            if abs(latest - before) >= FROZEN_MM:
+                _followed()
             return latest
         width = latest
-    # Closing fingers end on a block or shut; still at the open width means the reading did
-    # not follow the command (FIXES.md 11).
     if not np.isfinite(width):
         go_blind(arm, "no finger positions after a close")
-    elif width >= OPEN_MIN_MM and abs(width - before) < FROZEN_MM:
-        go_blind(arm, "width stayed at {:.1f} mm through a close".format(width))
+    elif abs(width - before) >= FROZEN_MM:
+        _followed()
+    elif width >= OPEN_MIN_MM:
+        # Still at the open width: either a pad sits on the block and the fingers cannot move
+        # (robot, 2026-12-12), or the reading does not follow. check_live() tells them apart
+        # once the arm has lifted; until then this is a missed grasp (FIXES.md 14).
+        global _stuck
+        _stuck = True
+        _note(arm, "close_did_not_move", width_mm=width, reading_live=_live)
     return width
+
+
+def check_live(arm, rospy, clock):
+    """After a close that did not move the fingers, with the arm lifted clear: close once in
+    free air. Fingers that move mean the reading is live and the close was blocked by the
+    block (a pad on top of it: the grasp position was off); fingers that still read the same
+    mean the reading does not follow, and the run goes blind (section 11)."""
+    global _stuck
+    stuck, _stuck = _stuck, False
+    if not (FEEDBACK and stuck) or _live:
+        return
+    _note(arm, "gripper_probe")
+    grasp_block(arm, rospy, clock)
+    _stuck = False
+    if not _live:
+        go_blind(arm, "width did not follow a close in free air")
+    open_fingers(arm, rospy, clock)

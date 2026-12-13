@@ -49,9 +49,12 @@ class Log:
 class World:
     """Blocks, clock, arm and gripper. Also the arm and rospy objects the match code is given."""
 
-    def __init__(self, team="red", omega=.04, seed=0, goal_y=.169, reading="true"):
+    def __init__(self, team="red", omega=.04, seed=0, goal_y=.169, reading="true", pads="raise"):
         rng = np.random.default_rng(seed)
         self.reading = reading
+        # pads="block": a pad that comes down on a block stops there and the fingers cannot
+        # close (the robot, 2026-12-12) instead of failing the test.
+        self.pads, self.blocked, self.pad_hits = pads, False, 0
         self.side = 1 if team == "red" else -1
         self.t, self.q, self.width, self.held = 0., NEUTRAL.copy(), .08, None
         self.fk, self.omega = FK(), omega
@@ -107,6 +110,7 @@ class World:
         q = np.asarray(q, float).reshape(7)
         step = joint_step(self.q, q)
         duration = max(step, .5) / .15 + .3          # the course move law plus settling
+        self.blocked = False
         if self.held is None:
             self.sweep(q)
         self.t += duration
@@ -119,11 +123,16 @@ class World:
         covers 39.5-51.5 mm from the tool axis along the closing direction."""
         if self.width < .07:
             return
-        for a in np.linspace(0, 1, 15):
+        # "block": only where the move ends counts (the real arm stops on the block).
+        for a in (np.linspace(0, 1, 15) if self.pads == "raise" else [1.]):
             T = self.fk.forward(self.q + a * (q - self.q))[1]
             for name, B in self.static.items():
                 d = T[:3, :3].T @ (B[:3, 3] - T[:3, 3])        # block center in tool axes
                 if -.03 < d[2] < .025 and abs(d[0]) < .035 and .0145 < abs(d[1]) < .0765:
+                    if self.pads == "block":
+                        self.blocked = True
+                        self.pad_hits += 1
+                        return
                     raise AssertionError("pad lowered onto {} ({:.0f} mm off)".format(name, 1000 * d[1]))
 
     def get_gripper_state(self):
@@ -149,6 +158,9 @@ class World:
             self.width = .079
             self.t += .2
             return True
+        if self.blocked:                               # a pad rests on a block: no motion
+            self.t += .25
+            return False
         self.t += .25                                  # the pads meet the block mid-close
         near = sorted(self.blocks().items(), key=lambda it: np.linalg.norm(it[1][:3, 3] - T[:3, 3]))
         for name, B in near[:1]:
@@ -199,6 +211,7 @@ CAMERAS = {
 
 def setup(team, camera, **world):
     gripper.FEEDBACK, gripper._last = True, "open"     # a fresh run, as at each final.py start
+    gripper._live, gripper._stuck = False, False
     w = World(team, **world)
     detector = RobotLikeDetector(Camera(w), w.clock, **CAMERAS[camera])
     return w, detector
@@ -257,6 +270,25 @@ def test_reading_turntable(team, camera, reading):
         on_goal or "none", attempts, not gripper.FEEDBACK)
 
 
+def test_pads(team, camera, _):
+    """The blue robot's camera reported with the red robot's mount (course 4b5d135 uses one
+    H_ee_camera for both): the grasp is ~17 mm off and a pad lands on the cube. The fingers
+    cannot close there; that must read as a missed grasp, not as a dead width reading."""
+    from static_stack import run_static
+    gripper.FEEDBACK, gripper._last, gripper._live, gripper._stuck = True, "open", False, False
+    w = World(team, pads="block")
+    # This seed puts the error across the pads (a pad on the cube); others put it along them
+    # (the fingers close beside the cube). Both are the same ~3 cm camera error.
+    detector = RobotLikeDetector(Camera(w), w.clock, mount="blue", noise=1., seed=11, node="1211")
+    detector.get_H_ee_camera = lambda: MOUNT["red"].copy()
+    run_static("stack", team, w, detector, w, w.clock, deadline=200., max_blocks=4)
+    stuck = sum(k == "close_did_not_move" for k, _ in w.trial.events)
+    probes = sum(k == "gripper_probe" for k, _ in w.trial.events)
+    ok = w.pad_hits > 0 and stuck > 0 and gripper.FEEDBACK and probes <= 1
+    return ok, "pad on a cube {} times; close did not move {} times; probes {}; width still used: {}".format(
+        w.pad_hits, stuck, probes, gripper.FEEDBACK)
+
+
 def test_steps(team, camera, _):
     """The single-step stages used for a first look at a setup: observe, pregrasp, pick."""
     import contextlib
@@ -310,6 +342,8 @@ def main():
     cases += [("reading", test_reading, team, cam, r) for r in ("true", "none", "half", "frozen")
               for team, cam in (("red", "red robot"), ("blue", "blue robot"))]
     cases += [("reading-tt", test_reading_turntable, "red", "red robot", r) for r in ("none", "half")]
+    # Pads on the cube from a camera mount reported wrong (robot, 2026-12-12; FIXES.md 14).
+    cases += [("pads", test_pads, team, "blue robot", "") for team in ("red", "blue")]
     for kind, test, team, cam, value in cases:
         try:
             ok, text = test(team, cam, value)
