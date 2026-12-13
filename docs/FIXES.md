@@ -531,3 +531,32 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   6 grasps for 4 layers instead of 4).
 - **Tests.** `selftest.py` `pads` cases (World `pads="block"`: a pad on a block stops the
   fingers): the reading stays in use, at most one probe. 51 of 51 cases pass.
+
+## 15. Camera mount check at the first close look (2026-12-12)
+
+- **Problem.** Course commit 4b5d135 (2026-12-11) gives both robots one `H_ee_camera` (the old
+  red value); the old blue value differed by 30 mm in x, 16 mm in y, 16 mm in z. If the blue
+  robot's camera did not move, every position it reports is off by about 34 mm. Offline
+  (selftest world, blue mount, red value reported): 0 grasps, 0 layers in either team's run.
+  Sweep with the red robot: 15 mm along the camera y axis already puts a pad on the cube.
+- **Method.** Reversal, as in metrology: at the first close look the tool turns 90 deg about its
+  own axis and looks at the same block again. A mount translation error delta shows up as
+  `R @ delta` in the first look and `R @ Rz(90) @ delta` in the second, so
+  `R.T @ (p1 - p2) = (I - Rz(90)) @ delta` gives delta in x and y (z does not change with the
+  turn and is not observable this way; static grasp heights come from the layer grid anyway).
+  If the block is lost in the turned view (it is sqrt(2)|delta| off the image center, and the
+  image is 448 px tall) the arm looks again 15 cm higher. delta is applied when 4-50 mm: the
+  detector's `get_H_ee_camera` is replaced by the corrected one for the rest of the run
+  (scans, look positions, turntable). A cube keeps the turned rotation for the grasp (the same
+  grasp); a rectangle turns back. Runs once (twice if the first try fails).
+- **Ambiguous names.** The old vision node gives a rectangle the index of a cube (fix 6), so one
+  tag name can be two blocks; the estimate from two different blocks was 12-20 mm of nonsense
+  in the robot-like cameras. The check skips a block whose name is reported at two places in
+  either view and tries the next one.
+- **Results (offline).** Blue robot with the red value: 4 layers, delta estimated
+  (-28, 17), (-32, 17), (-33, 9), (-26, 9) mm against a true (-30, 16) mm. Correct mount:
+  estimate 1.2 mm, not applied, cost 5-11 s. Shifts of 15-25 mm in x or y: corrected, 4 layers.
+  selftest 51 of 51.
+- **Not known.** Whether the robots' cameras were re-mounted to match the one value, and how
+  far a real tag pose's errors (rotation flips, depth) bias the estimate. `MOUNT_CHECK = False`
+  at the top of `static_stack.py` turns it off.

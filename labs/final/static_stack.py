@@ -31,6 +31,13 @@ STATIC_BLOCKS = 4    # blocks on the source platform at the start (handout 1.2)
 # the block when the source scan was 3 cm off; the tool point is then 14-17 cm above the block
 # center, depending on the camera mount.
 LOOK_HEIGHT = .20
+# Camera mount check (FIXES.md 15): at the first close look the tool turns 90 deg about its own
+# axis and looks again. A wrong get_H_ee_camera() translation moves the block by R @ delta in
+# the first look and by R @ Rz(90) @ delta in the second, so the difference gives delta (x, y in
+# tool axes). Applied between MOUNT_MIN and MOUNT_MAX; smaller is noise, larger is not a mount.
+MOUNT_CHECK = True
+MOUNT_MIN, MOUNT_MAX = .004, .050
+_mount = {"done": False, "tries": 0}
 PREGRASP = .12       # tool height above the block center when the close look is unreachable
 # Sideways drift allowed on the way down, of the 14.5 mm between an open pad and the block.
 DESCENT_CUT = .003
@@ -305,6 +312,67 @@ def rect_rotation(pose, environment, labeled=False):
     return np.array([[c, s, 0], [s, -c, 0], [0, 0, -1.]])
 
 
+def same_name(blocks, key):
+    """The blocks reported under the tag name of `key` (scan() adds #2, #3 to a name seen at
+    two places: the old vision node gave a rectangle the index of a cube, FIXES.md 6)."""
+    base = key.split("#")[0]
+    return [p for k, p in blocks.items() if k.split("#")[0] == base]
+
+
+def check_mount(arm, detector, fk, ik, rospy, clock, xyz, rotation, seen, looked):
+    """Second close look with the tool turned 90 deg; corrects the camera mount translation.
+
+    Returns (seen, turned): `seen` with the corrected block pose, and the turned tool rotation
+    the arm is now at (None if the check could not run). Never raises."""
+    key, first = seen
+    if len(same_name(looked, key)) != 1:
+        note(arm, "mount_check_ambiguous", name=key)       # try at the next block
+        return seen, None
+    _mount["tries"] += 1
+    _mount["done"] = _mount["tries"] >= 2
+    for angle in (np.pi / 2, -np.pi / 2):
+        c, s_ = np.cos(angle), np.sin(angle)
+        spin = np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1.]])
+        turned = np.asarray(rotation) @ spin
+        again = None
+        # A wrong mount puts the block sqrt(2) |delta| off the image center in the turned view;
+        # the image is only 448 px tall, so look again from higher up if it is lost.
+        for height in (LOOK_HEIGHT, LOOK_HEIGHT + .15):
+            try:
+                go(arm, fk, ik, look_position(detector, turned, first[:3, 3], height), turned)
+            except RuntimeError as exc:
+                note(arm, "mount_check_unreachable", angle=float(np.degrees(angle)), why=str(exc))
+                break
+            found = same_name(scan(arm, detector, fk, rospy, clock, duration=.6), key)
+            if len(found) > 1:
+                note(arm, "mount_check_ambiguous", name=key)
+                return seen, turned
+            again = found[0] if found else None
+            if again is not None:
+                break
+        else:
+            note(arm, "mount_check_lost", name=key)
+            return seen, turned
+        if again is None:
+            continue
+        _mount["done"] = True
+        moved = np.asarray(rotation).T @ (first[:3, 3] - again[:3, 3])   # (I - spin) delta
+        delta = np.linalg.solve(np.eye(2) - spin[:2, :2], moved[:2])
+        size = float(np.linalg.norm(delta))
+        used = MOUNT_MIN <= size <= MOUNT_MAX
+        note(arm, "mount_check", name=key, delta_mm=delta * 1000, applied=used)
+        if not used:
+            return seen, turned
+        H = np.array(detector.get_H_ee_camera(), float)
+        H[:2, 3] -= delta
+        detector.get_H_ee_camera = lambda H=H: H.copy()
+        print("Camera mount corrected by ({:+.1f}, {:+.1f}) mm in tool axes.".format(*(delta * 1000)))
+        fixed = first.copy()
+        fixed[:3, 3] = first[:3, 3] - np.asarray(rotation) @ np.array([delta[0], delta[1], 0.])
+        return (key, fixed), turned
+    return seen, None
+
+
 def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refine=None):
     """Close look, grasp. Returns the held-block record; raises when the grasp fails.
 
@@ -317,13 +385,17 @@ def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refin
     """
     xyz = pose[:3, 3].copy()
     xyz[2] = snap_z(xyz[2])
-    seen = None
+    seen, looked = None, {}
     try:
         go(arm, fk, ik, look_position(detector, rotation, xyz, LOOK_HEIGHT), rotation)
-        seen = nearest(scan(arm, detector, fk, rospy, clock, duration=.6), xyz, radius=.03)
+        looked = scan(arm, detector, fk, rospy, clock, duration=.6)
+        seen = nearest(looked, xyz, radius=.03)
     except RuntimeError as exc:
         note(arm, "close_look_skipped", name=name, why=str(exc))
         go(arm, fk, ik, xyz + [0, 0, PREGRASP], rotation)
+    turned = None
+    if seen is not None and MOUNT_CHECK and not _mount["done"]:
+        seen, turned = check_mount(arm, detector, fk, ik, rospy, clock, xyz, rotation, seen, looked)
     shift = None
     if seen is not None:
         shift = seen[1][:2, 3] - xyz[:2]
@@ -337,6 +409,8 @@ def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refin
                 rotation = better
     note(arm, "close_look", name=name, seen=seen is not None,
          shift_mm=None if shift is None else shift * 1000)
+    if turned is not None and flat_yaw(seen[1][:3, :3]) is not None and refine is grasp_rotation:
+        rotation = turned          # a cube turned 90 deg is the same grasp: no turn back
     descend(arm, fk, ik, xyz + [0, 0, .003], rotation)
     width = grasp_block(arm, rospy, clock)
     # Blind (gripper.FEEDBACK False): the grasp is assumed; the tower check counts the placement.

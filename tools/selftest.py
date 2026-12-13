@@ -22,6 +22,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]      # repository root: labs/final/ and lib/
 sys.path[:0] = [str(ROOT / "labs" / "final"), str(ROOT)]
 import gripper
+import static_stack
 from lib.calculateFK import FK
 from lib.IK_position_null import IK
 from perception import SURFACE_Z, flat_yaw, rot_z, yaw_gap
@@ -212,6 +213,7 @@ CAMERAS = {
 def setup(team, camera, **world):
     gripper.FEEDBACK, gripper._last = True, "open"     # a fresh run, as at each final.py start
     gripper._live, gripper._stuck = False, False
+    static_stack._mount.update(done=False, tries=0)
     w = World(team, **world)
     detector = RobotLikeDetector(Camera(w), w.clock, **CAMERAS[camera])
     return w, detector
@@ -276,12 +278,14 @@ def test_pads(team, camera, _):
     cannot close there; that must read as a missed grasp, not as a dead width reading."""
     from static_stack import run_static
     gripper.FEEDBACK, gripper._last, gripper._live, gripper._stuck = True, "open", False, False
+    static_stack.MOUNT_CHECK = False             # this case is about the fingers, not the mount
     w = World(team, pads="block")
     # This seed puts the error across the pads (a pad on the cube); others put it along them
     # (the fingers close beside the cube). Both are the same ~3 cm camera error.
     detector = RobotLikeDetector(Camera(w), w.clock, mount="blue", noise=1., seed=11, node="1211")
     detector.get_H_ee_camera = lambda: MOUNT["red"].copy()
     run_static("stack", team, w, detector, w, w.clock, deadline=200., max_blocks=4)
+    static_stack.MOUNT_CHECK = True
     stuck = sum(k == "close_did_not_move" for k, _ in w.trial.events)
     probes = sum(k == "gripper_probe" for k, _ in w.trial.events)
     ok = w.pad_hits > 0 and stuck > 0 and gripper.FEEDBACK and probes <= 1
