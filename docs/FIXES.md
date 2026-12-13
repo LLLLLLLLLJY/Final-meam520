@@ -619,4 +619,5 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   | blue, normal | af7a33d | 4750 | turntable controller failed to start (sim), 4 static |
   | red, frozen finger reading | af7a33d | 3000 | one wasted grasp, probe, blind; no time left for the turntable |
   | red, mount off, check disabled | af7a33d | 2250 | pads came down on the rectangle 3 times, match went on |
+| red, normal | af7a33d | 6500 | 3 static + 1 turntable; mount check 0.0 mm; a rospy thread traceback after `Run result` at exit (shutdown noise) |
 
