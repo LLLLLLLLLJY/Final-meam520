@@ -14,10 +14,12 @@ labs/final/perception.py   camera detections -> poses in the robot base frame
 labs/final/gripper.py      open/close and the finger-width check (with a fallback without it)
 labs/final/trial_log.py    run log under ~/meam520_project_runs/
 labs/final/robot_like.py   Gazebo test camera that behaves like the robot's
-labs/final/FIXES.md        what changed and why; README.txt: operating notes (Chinese)
-lib/                       FK and IK (calculateFK, IK_position_null, calcJacobian, calcAngDiff)
-tools/selftest.py          offline check of the match logic, no ROS
-tools/sim_display.py       Gazebo display tuning
+labs/final/README.md       what each file does
+lib/                       FK and IK the code imports (calculateFK, IK_position_null) and the
+                           two files IK needs (calcJacobian, calcAngDiff); no other lab code
+tools/selftest.py          offline check of the match logic, no ROS (not submitted)
+tools/sim_display.py       Gazebo display tuning (not submitted)
+docs/FIXES.md              what changed and why (not submitted)
 ```
 
 The Gradescope submission is a zip of `labs/` and `lib/` exactly as they are here.

@@ -453,6 +453,12 @@ really was at the planned arrival, at the end of the descent and at the grasp).
   course. It detects Gazebo or the robot (`--hardware` is now an optional check). Removed:
   the launcher, `competition_entry.py`, `install.sh` (no install step: run in place), committed
   `__pycache__` files. Imports `kinematics.*` -> `lib.*`.
+- **Submission contents (later the same day).** Only what runs goes into `labs/` and `lib/`:
+  `lib/` holds the dependency closure of the two imports the match code makes (`FK` from
+  `calculateFK`, `IK` from `IK_position_null`, which needs `calcJacobian` and `calcAngDiff`);
+  no other lab code is used. This log moved to `docs/` and the Chinese operating notes were
+  dropped (English course); `labs/final/README.md` describes the folder. `final.py` checks
+  before any motion that `lib/` is not the course template, whose `FK.forward` returns zeros.
 - **Checked** (mac-m5): `tools/selftest.py` 49/49; the zip unpacked into a fresh directory and
   run end to end with stubbed ROS, using only the zip's `labs/final/` and `lib/` (checked by
   module paths): start move only before ENTER, then the match. Python 3.8 syntax for all files.
@@ -496,25 +502,9 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   a second one at the price of the third static block; not tried. With 10o a match without a
   turntable cube should end with the fourth static block on the tower (4750 instead of 3000);
   the fall-back ran in an 80 s test (`final-h17`), not yet at the end of a 180 s match.
-- Hardware, last lab slot, in the order of README.txt: `observe` (block count, names, yaw),
+- Hardware, last lab slot, in the order of the `final.py` stages: `observe` (block count, names, yaw),
   where the goal platform is (`--goal-y`, fix 10g), `pregrasp` and `pick`, then whether
   `close_gripper()` holds a block through a lift (fix 2), the move-time law and the descent
   profile behind the turntable timing (fix 9). Nothing in section 10 was run on a robot.
 - Ed question for the staff: `vision_cb` ignores the new `type` field and cube/rectangle indices
   collide in block names on hardware (fix 6).
-
-## 中文摘要
-
-- 在 Gazebo 里用真值录制测试。队友原版代码跑了两场：1750 分和 1000 分，都只放上 2 个静态块，转盘 0 块。
-- 规则：手册 3.2 只允许 `open_gripper()` / `close_gripper()` 控制夹爪。现在默认只用这两个（`--gripper course`），放在后台线程里执行，靠实测手指宽度判断开合完成；`exec_gripper_cmd` 版本留作 `--gripper width`，等 Ed 上确认。
-- 静态阶段：出错不再结束比赛；抓取顺序不再受取整噪声影响；长方块按几何识别；每块移动从 12-13 次降到 8 次；换列阈值改为 0.425 m。只跑静态时 4 块叠成一座塔，4750 分。
-- 转盘：观察姿态能看到抓取点前后约 ±60°；按课程的移动时间公式预测每一步；手指对齐方块的面，并把下降时机对准方块到达的时刻（斜 45° 的方块只有约 1 秒窗口）；悬停高度降到 9.5 cm，因为关节空间直线下降在笛卡尔空间是弯的；悬停时用相机单独拟合这块方块的速度；看不到合适的方块就原地等。
-- 结果：新转盘代码 4 次尝试 4 次抓到。先叠 3 块静态再抓转盘的完整比赛两场都是 6500 分（转盘方块在第 4 层值 3500 分），所以默认改为 `--static-blocks 3`。
-- 第一次上机（12/7）暴露的问题：真机相机在夹爪靠近时看不到方块，旧代码看不到就不抓。第 10 节把所有“只在 Gazebo 成立”的假设都改掉，而且不使用任何猜测的真机数值：抓取位置来自远处扫描，近看只是锦上添花；扫描姿态按相机安装位计算；方块按位置而不是名字识别；高度取 50 mm 的层；朝向只用一个偏航角；下降前先用正运动学自检；塔叠在目标平台中央（平台位置手册和仿真不一致，真机默认取两者都安全的 0.214 m，可用 `--goal-y` 改）。
-- 转盘：在观察位尽量晚做决定（提前约 10 秒预测，原来最多 35 秒）；拟合抗噪声，只在速度一致时使用更长的轨迹；到达时间带不确定度，时间只够抓最后一块时把要求从 2 倍标准差放宽到 1 倍。
-- 12/7 的 Gazebo 结果（15 场 180 秒比赛）：静态 3 块每场都叠好；10 场拿到转盘方块 6500 分，包括红蓝方的模拟真机相机（窄视场、噪声、重名、近处全盲）；5 场 3000 分，其中 3 场是转盘 40 秒内没有可抓的方块，2 场暴露了问题并已修（夹爪合拢途中被误判为抓空；只跟踪 3 秒就出手导致偏 30 mm）。离线自测 31 例全过。
-- 转盘阶段结束而手里是空的时候，剩余时间回去叠源平台上剩下的静态块，不再站着等（80 秒短测试里验证过，180 秒比赛末尾还没遇到）。
-- 12/12 测试日：真机每次按 ENTER 后直接结束，原因是开局检查认为夹爪读数不可信（手指其实张开且为空）。第 11 节：读数缺失、比例不对或不更新时不再停赛，改为“盲夹”模式继续比赛：按最后一次指令判断开合，抓取默认成功，放没放上由相机复查塔来判断。开局前打印原始夹爪读数。离线自测 41 例全过；未在 Gazebo 和真机上验证。
-- 12/12 课程更新：入口 `labs/final/final.py` 现在原样包含课程要求的开场代码段（移到 start_position、队伍横幅、`Waiting for start...`），回车前除这一步外不动；课程视觉节点 12/11 更新后长方块改名为 rect*、长轴改到 x，代码按名字选长轴（第 12 节）。离线自测 49 例全过，入口用模拟 ROS 跑通；未在 Gazebo 和真机上验证。
-- 12/12 文件夹结构改成和课程仓库一样：labs/final/final.py 一个入口，比赛代码在旁边，正逆运动学在 lib/，测试工具在 tools/；提交的 zip 就是 labs/ 和 lib/ 原样打包（第 13 节）。
-- 待办：Ed 上问夹爪调用；最后一次上机按 README.txt 的顺序核对（observe、目标平台位置、pregrasp、pick、夹爪、移动时间）；第 10 节的改动都没有在真机上跑过。

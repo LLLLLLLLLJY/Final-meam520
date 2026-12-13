@@ -158,6 +158,11 @@ def prepare():
         # 0.169 (final.world) and 0.259 (handout 1.2) are inside; from 0.28 on the red arm
         # cannot reach the goal scan pose.
         raise SystemExit("--goal-y is a distance in meters between 0.14 and 0.27.")
+    # lib/ must be the team's: the course template's FK.forward returns zeros (docs/FIXES.md 13).
+    joints, T0e = FK().forward(np.zeros(7))
+    if not np.any(joints) or np.allclose(T0e, np.eye(4)):
+        raise SystemExit("lib/calculateFK.py is the course template (FK returns zeros): "
+                         "install the team's lib/ next to labs/.")
     arm_real = ArmController()
     detector_real = ObjectDetector()
     mode = "sim" if sim else "hardware"
