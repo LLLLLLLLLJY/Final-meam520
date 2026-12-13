@@ -586,3 +586,24 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   off): nominal turntable kept; -30 mm measured 0.196 m (true 0.195). selftest 51 of 51.
 - **Assumes** the static platforms are at the nominal height. If they are not, the turntable
   estimate is off by the same amount (and so are the static grasps, which use the layer grid).
+
+## 17. Tower height with the camera's z error; release on contact; never end holding (2026-12-12)
+
+- **Found in Gazebo** (course VM, red, camera mount reported 30 / -16 / +16 mm off by a test
+  wrapper; the mount check of section 15 corrected x, y to within 0.1 mm). The bottom block on
+  the goal read 0.209 m instead of 0.225 m (the z part of the mount error, which section 15
+  cannot see). `tower()` only took blocks above 0.21 m, so the tower looked empty; the
+  fallback to the verified top used its raw height; the rectangle was lowered to 0.266 m
+  instead of 0.281 m and pressed into the cube. The move stopped 6 mm above its target, the
+  Cartesian check failed twice, and `run_static` returned "holding after failed placement",
+  which ends the match: at 78 of 180 s, score 1750.
+- **Fix 1.** `perception.level(z)` takes the camera's z error (`ground_bias`, section 16) off
+  a measured height; `tower()` uses it for its floor (now 0.19 m) and for the layer it snaps
+  to, and so does the verified-top fallback.
+- **Fix 2.** The last 35 mm of a placement stopping short straight above the spot (0-35 mm
+  above, within 8 mm in x, y) counts as contact: release there (`place_contact`).
+- **Fix 3.** If the second placement also fails with the block still held and the tool is
+  over the goal platform below 0.45 m, release it there (`dropped_on_goal`) and go on with
+  the match. Not when the hold is deliberate (height limit, no time left).
+- **Tests.** selftest 51 of 51 (the offline world has no contact, so it cannot show the
+  original failure); Gazebo rerun below.

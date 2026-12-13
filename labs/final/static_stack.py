@@ -18,7 +18,7 @@ from lib.IK_position_null import IK
 from static_pick import VIEW, grasp_rotation, move, solve
 from gripper import (check_feedback, check_live, feedback, fingers, grasp_block, holding,
                      open_fingers, width_mm)
-from perception import (BLOCK, GROUND, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, look_position, nearest,
+from perception import (BLOCK, GROUND, SAME_BLOCK, SURFACE_Z, flat_yaw, layer, level, look_position, nearest,
                         scan, snap_z)
 
 DOWN = np.diag([1., -1., -1.])   # tool z pointing down, fingers closing along base y
@@ -156,14 +156,17 @@ def capture(arm, detector, fk, ik, rospy, clock, team, goal, offset=(0., 0.)):
 
 
 def tower(blocks, goal):
+    # Heights with the camera's z error taken off (Gazebo, 2026-12-12, camera mount 16 mm off
+    # in z: the bottom block read 0.209 m, under the old 0.21 m floor, so the tower looked
+    # empty and the next block was lowered 15 mm into it; FIXES.md 17).
     candidates = [(name, p) for name, p in blocks.items()
-                  if np.max(abs(p[:2, 3] - goal)) < .10 and .21 < p[2, 3] < .72]
+                  if np.max(abs(p[:2, 3] - goal)) < .10 and .19 < level(p[2, 3]) < .72]
     if not candidates:
         return np.array([*goal, .200])
     _, top = max(candidates, key=lambda item: item[1][2, 3])
     # The support is a whole number of 50 mm layers above the platform: a measured height is
     # good to about a cm on the robot, and a block set down a cm low presses into the tower.
-    return np.array([top[0, 3], top[1, 3], snap_z(top[2, 3]) + BLOCK / 2])
+    return np.array([top[0, 3], top[1, 3], snap_z(level(top[2, 3])) + BLOCK / 2])
 
 
 class GoalBook:
@@ -251,7 +254,8 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
                                          for p in local.values()):
             # Our verified top is not in this scan. A tower does not vanish on its own, so
             # assume it is still there rather than lowering the block into it.
-            support = max(support, known[1] + [0., 0., .025], key=lambda s: s[2])
+            top = np.array([known[1][0], known[1][1], snap_z(level(known[1][2])) + BLOCK / 2])
+            support = max(support, top, key=lambda s: s[2])
             note(arm, "top_not_seen", column=dx, name=known[0])
         if support[2] < COLUMN_LIMIT:
             break
@@ -261,8 +265,17 @@ def place_dynamic(arm, detector, fk, ik, rospy, clock, team, held, deadline=None
     dest = support + [0., 0., dz + .003]
     # Centre on the supporting face, limiting the correction to 10 mm.
     dest[:2] += np.clip(column - support[:2], -.010, .010)
-    for clearance in (.035, .0):
-        go(arm, fk, ik, dest + [0., 0., clearance], rotation)
+    go(arm, fk, ik, dest + [0., 0., .035], rotation)
+    try:
+        go(arm, fk, ik, dest, rotation)
+    except RuntimeError as exc:
+        # The last 35 mm down stopped short, straight above the spot: the held block rests on
+        # the tower (taller than measured, or the block sits lower in the fingers). A robot
+        # places by contact; release here, the next goal scan checks it (FIXES.md 17).
+        stop = fk.forward(arm.get_positions())[1][:3, 3] - dest
+        if not (0. < stop[2] < .035 and np.linalg.norm(stop[:2]) < .008):
+            raise
+        note(arm, "place_contact", stop_mm=stop * 1000, error=str(exc))
     if deadline is not None and deadline - clock() < 4:
         raise RuntimeError("Placement window expired before release; keeping the gripper closed.")
     opened = open_fingers(arm, rospy, clock)
@@ -424,6 +437,21 @@ def pick_static(arm, detector, fk, ik, rospy, clock, name, pose, rotation, refin
     return dict(name=name, height=.05, grasp_z_offset=.003)
 
 
+def drop_on_goal(arm, fk, ik, rospy, clock, team, why):
+    """Placement failed twice with the block still held: release it where the arm is if that is
+    over the goal platform, rather than end the match holding it (Gazebo, 2026-12-12: the match
+    ended at 78 of 180 s). Not when the hold is deliberate (tower at the height limit, no time
+    left). Returns True if released."""
+    if "height limit" in why or "window expired" in why:
+        return False
+    ee = fk.forward(arm.get_positions())[1][:3, 3]
+    if np.max(np.abs(ee[:2] - goal_center(arm, team))) > .10 or ee[2] > .45:
+        return False
+    open_fingers(arm, rospy, clock)
+    note(arm, "dropped_on_goal", why=why, at=ee)
+    return True
+
+
 def recover(arm, fk, ik, rospy, clock):
     """After a failed step with nothing held: open and back straight up. Never raises."""
     try:
@@ -554,8 +582,11 @@ def run_static(stage, team, arm, detector, rospy, clock, confirm=input, deadline
                                            dict(name=n, height=.05, grasp_z_offset=.003),
                                            hard_deadline)
                 except RuntimeError as exc2:
-                    return dict(placed=book.verified, released=book.released, empty=False,
-                                tower=None, reason="holding after failed placement: " + str(exc2))
+                    if not drop_on_goal(arm, fk, ik, rospy, clock, team, str(exc2)):
+                        return dict(placed=book.verified, released=book.released, empty=False,
+                                    tower=None, reason="holding after failed placement: " + str(exc2))
+                    recover(arm, fk, ik, rospy, clock)
+                    continue
             else:
                 recover(arm, fk, ik, rospy, clock)
                 continue

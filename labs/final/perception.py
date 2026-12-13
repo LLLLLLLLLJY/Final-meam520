@@ -26,6 +26,12 @@ def ground_bias():
     if len(GROUND) < 3:
         return None
     return float(np.median(GROUND)) - (SURFACE_Z + BLOCK / 2)
+
+
+def level(z):
+    """A measured block height with the camera's own z error (ground_bias) taken off."""
+    bias = ground_bias()
+    return z if bias is None else z - bias
 BLOCK = .050         # block edge; a rectangle is 2 x 1 x 1 of these
 SETTLE_S = .15       # camera latency after a move has returned (the course move already pauses)
 SAME_BLOCK = .025    # detections of one block agree to this (m); block centers are >= 50 mm apart
