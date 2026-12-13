@@ -545,7 +545,8 @@ Video of `final-show2`, cropped and sped up to sim time (x1.83):
   `R.T @ (p1 - p2) = (I - Rz(90)) @ delta` gives delta in x and y (z does not change with the
   turn and is not observable this way; static grasp heights come from the layer grid anyway).
   If the block is lost in the turned view (it is sqrt(2)|delta| off the image center, and the
-  image is 448 px tall) the arm looks again 15 cm higher. delta is applied when 4-50 mm: the
+  image is 448 px tall) the arm looks again 15 cm higher. delta is applied when 8-50 mm (an error under 10 mm does not hurt a grasp, and the
+  estimate itself is off by 3-7 mm in the robot-like cameras): the
   detector's `get_H_ee_camera` is replaced by the corrected one for the rest of the run
   (scans, look positions, turntable). A cube keeps the turned rotation for the grasp (the same
   grasp); a rectangle turns back. Runs once (twice if the first try fails).

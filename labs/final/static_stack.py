@@ -36,7 +36,7 @@ LOOK_HEIGHT = .20
 # the first look and by R @ Rz(90) @ delta in the second, so the difference gives delta (x, y in
 # tool axes). Applied between MOUNT_MIN and MOUNT_MAX; smaller is noise, larger is not a mount.
 MOUNT_CHECK = True
-MOUNT_MIN, MOUNT_MAX = .004, .050
+MOUNT_MIN, MOUNT_MAX = .008, .050
 _mount = {"done": False, "tries": 0}
 PREGRASP = .12       # tool height above the block center when the close look is unreachable
 # Sideways drift allowed on the way down, of the 14.5 mm between an open pad and the block.
