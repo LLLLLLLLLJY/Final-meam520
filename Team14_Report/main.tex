@@ -1,0 +1,552 @@
+% MEAM 5200, Team 14. Main file for XeLaTeX (or Tectonic).
+% The handout, Sec. 5.1, specifies 1-inch margins even though the sample has 0.75 in.
+\documentclass[twocolumn,11pt,letterpaper]{article}
+\newif\ifmarked
+\markedtrue  % EDIT: use \markedfalse for the paper without collection notes.
+\newif\ifnewruns
+\newrunsfalse % EDIT: \newrunstrue after completing newruns.tex and adding the images.
+\newcommand{\teamID}{Team 14}
+\newcommand{\partnerOneName}{Gaoxiang Zhao}
+\newcommand{\partnerTwoName}{Jiayang Li}
+\newcommand{\partnerThreeName}{Yuda Kuang}
+\newcommand{\partnerFourName}{Linyue Tan}
+% Leave these empty until the addresses have been confirmed. Escape _ as \_.
+\newcommand*{\partnerOneEmail}{}
+\newcommand*{\partnerTwoEmail}{}
+\newcommand*{\partnerThreeEmail}{}
+\newcommand*{\partnerFourEmail}{}
+\newcommand{\courseName}{MEAM 5200 \enspace Introduction to Robotics}
+\newcommand{\labname}{Final Project Group Report}
+
+\usepackage[margin=1in,headheight=14pt,headsep=13pt,footskip=24pt]{geometry}
+\usepackage{iftex}
+\usepackage{amsmath,amssymb}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}\usepackage{mathptmx}
+  \typeout{Font preview only. Use XeLaTeX with Times New Roman for the course PDF.}
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{%
+    \IfFileExists{fonts/times.ttf}{%
+      \setmainfont{times.ttf}[Path=fonts/,BoldFont=timesbd.ttf,
+        ItalicFont=timesi.ttf,BoldItalicFont=timesbi.ttf]}{%
+      \IfFontExistsTF{TeX Gyre Termes}{\setmainfont{TeX Gyre Termes}}{%
+        % A restricted preview may expose only the engine's bundled fonts.
+        \typeout{Using the default preview font.}}
+      \typeout{Font preview only. For submission use Times New Roman.}}}
+\fi
+\usepackage{graphicx,xcolor,booktabs,tabularx,algpseudocode,tikz,caption,titlesec,fancyhdr}
+\usepackage{hyperref}
+% Text and labels are black. Gray fills distinguish the two score components.
+\definecolor{line}{gray}{0.78}
+\definecolor{light}{gray}{0.94}
+\definecolor{paper}{gray}{0.96}
+\definecolor{staticbar}{gray}{0.12}
+\definecolor{dynamicbar}{gray}{0.58}
+\hypersetup{hidelinks,
+ pdftitle={Stacking Static Blocks and Catching Moving Cubes},pdfauthor={Team 14},
+ pdfsubject={MEAM 5200 Final Project Group Report}}
+% Use 11 PDF points for body text, including in engines with a 10.95 pt class default.
+\DeclareMathSizes{11.04124}{10.95}{8}{6}
+\let\originalnormalsize\normalsize
+\renewcommand{\normalsize}{\originalnormalsize\fontsize{11bp}{13.35pt}\selectfont}
+\setlength{\columnsep}{19pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.10}
+\setlength{\emergencystretch}{1.75em}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\raggedbottom
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{black}\courseName}
+\fancyhead[R]{\small\color{black}\labname}
+\fancyfoot[L]{\small\color{black}Pick and Place Challenge\hspace{1em}\textbar\hspace{1em}Fall 2026}
+\fancyfoot[R]{\small\color{black}\thepage}
+\renewcommand{\headrulewidth}{.4pt}
+\titleformat{\section}{\fontsize{16}{18}\selectfont\bfseries\color{black}}{\textcolor{black}{\thesection}}{.55em}{}
+\titlespacing*{\section}{0pt}{7pt}{5pt}
+\titleformat{\subsection}{\fontsize{12}{14}\selectfont\bfseries\color{black}}{\textcolor{black}{\thesubsection}}{.5em}{}
+\titlespacing*{\subsection}{0pt}{7pt}{2pt}
+\captionsetup{hypcap=false,font=small,labelfont={bf,color=black},justification=raggedright,singlelinecheck=false,skip=4pt}
+\newcommand{\lead}[1]{\textbf{\color{black}#1}\enspace}
+\newcommand{\edit}[1]{\ifmarked{\color{black}\small\textbf{#1}}\fi}
+\newcommand{\emailfield}[1]{\ifx#1\empty\ifmarked\textcolor{black}{\rule{94pt}{.35pt}}\fi\else #1\fi}
+\newcommand{\emailrow}{%
+ \ifx\partnerOneEmail\empty\ifmarked
+   \textcolor{black}{\small Email}\quad
+   \emailfield{\partnerOneEmail}\quad\emailfield{\partnerTwoEmail}\quad
+   \emailfield{\partnerThreeEmail}\quad\emailfield{\partnerFourEmail}\par
+ \fi\else
+ {\small\partnerOneEmail\quad\partnerTwoEmail\par
+ \partnerThreeEmail\quad\partnerFourEmail\par}
+ \fi}
+\makeatletter
+\newcommand{\nextcol}{\par\if@firstcolumn\newpage\fi}
+\makeatother
+\newcommand{\panel}[2]{\begin{minipage}[t]{.242\linewidth}\centering
+\includegraphics[width=\linewidth,trim=38bp 78bp 283bp 64bp,clip]{figures/show2-#1.png}\par
+\vspace{1pt}{\small\color{black}#2}\end{minipage}}
+\newcommand{\figblock}[2]{\par\smallskip\noindent
+\begin{minipage}{\linewidth}\setlength{\parskip}{0pt}\centering
+#1\par\captionof{figure}{#2}\end{minipage}\par}
+\newcommand{\tabblock}[2]{\par\smallskip\noindent
+\begin{minipage}{\linewidth}\setlength{\parskip}{0pt}\centering
+#1\par\captionof{table}{#2}\end{minipage}\par}
+\newcommand{\colhead}[1]{\textcolor{black}{\textbf{#1}}}
+\newcommand{\ts}{\thinspace\mathrm{s}}
+\newcommand{\mm}{\thinspace\mathrm{mm}}
+\newcommand{\mtr}{\thinspace\mathrm{m}}
+\newcommand{\degrees}{^{\circ}}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+
+\begin{document}
+\twocolumn[{
+{\centering\setlength{\parskip}{1pt}
+{\fontsize{21}{24}\selectfont\bfseries\color{black}Stacking Static Blocks and Catching Moving Cubes\par}
+\vspace{4pt}
+{\large\bfseries\color{black}\teamID}\quad
+\partnerOneName,\quad \partnerTwoName,\quad \partnerThreeName,\quad \partnerFourName\par
+\emailrow
+\par}
+\vspace{6pt}
+\lead{Abstract}
+We programmed a seven-joint Panda arm to stack three static blocks and intercept a moving cube for level four. In 15 Gazebo development matches, the base stood in all 15 and a moving cube finished on top in 10, for a mean of 5,333 points. Eight later trials tested calibration and gripper feedback. With an imposed camera offset, a height error stopped one run at 1,750 points. After we revised placement, a run with the same offset reached 4,750. On hardware, all 268 saved detector samples in one blue-side run were empty. A stored pose can bridge a lost close view only if an earlier scan found a target.\par
+\vspace{8pt}
+\begin{minipage}{\textwidth}
+\panel{00}{(a) Initial layout}\hfill
+\panel{42}{(b) Interception}\hfill
+\panel{46}{(c) Transfer}\hfill
+\panel{50}{(d) Final tower}
+\captionof{figure}{Red-side Gazebo run \emph{show2}, before the December 7 changes. At 0, 42, 46 and 50~s of our accelerated classroom video, the arm goes from an empty goal to three white blocks supporting a yellow cube.}\label{fig:show}
+\end{minipage}
+\vspace{9pt}
+}]
+\section{Scope and strategy}
+We planned for 180-second qualification matches. Each side starts with three 50~mm cubes and a horizontal $100\times50\times50$~mm block. One cube rests on the rectangle. The shared turntable carries six cubes and two rectangles. The course prohibits motion below $z=0.200$~m for every part of the arm except its base.
+
+Our sequence clears the upper cube, transfers the rectangle flat, then adds a loose cube. It leaves one static cube in reserve. We target moving cubes only. A moving rectangle would require reliable shape identification and a grasp across its short side as it rotates.
+
+Only the final supported configuration earns points. We follow the handout's worked examples, which use heights in millimeters. For level $k$ starting at one, the center height above the goal is $h_k=25+50(k-1)$~mm. Each 50~mm section earns $10h_k$ for a static object or $20h_k$ for a moving one. A flat rectangle contributes twice at its level.
+
+\nextcol
+\subsection{What is the fourth level worth?}
+\tabblock{\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+\colhead{Object} & \colhead{$h_k$ (mm)} & \colhead{Points} & \colhead{Total}\\
+\midrule
+Upper cube &25&250&250\\
+Flat rectangle &75&1,500&1,750\\
+Loose cube &125&1,250&3,000\\
+\midrule
+Fourth static &175&1,750&4,750\\
+\textbf{Moving cube} &175&3,500&\textbf{6,500}\\
+\bottomrule
+\end{tabular*}}{The last two rows compare two ways to complete the same three-block base.\label{tab:value}}
+
+Four static transfers took about 140~s in an early test, leaving less than a typical 41~s intercept and placement. Let $p$ be the probability that a moving cube ends on the intact base. If the fourth static transfer is certain, we prefer a moving cube when
+\[
+3{,}000+3{,}500p > 4{,}750,\qquad p>0.5.
+\]
+This threshold assumes no damage to the base and no time to recover a miss.
+
+% Page 2
+\twocolumn[{
+\section{From a camera measurement to an arm motion}\label{sec:frames}
+\begin{minipage}{\textwidth}
+\centering
+\begin{tikzpicture}[x=1pt,y=1pt,every node/.style={font=\small,align=center}]
+\foreach \x/\titletext/\detail in
+{52/{Measure}/{Joint angles and\\camera detections},
+170/{Estimate}/{Base-frame poses\\and object tracks},
+288/{Plan}/{Static approach or\\timed interception},
+406/{Execute}/{Joint targets and\\gripper commands}}{
+\fill[light] (\x-51,0) rectangle (\x+51,49);
+\node[text=black,font=\small\bfseries] at (\x,39){\titletext};
+\node[text=black] at (\x,16){\detail};}
+\foreach \x in {103,221,339}{\draw[->,thick,black] (\x+1,24) -- (\x+15,24);}
+\draw[->,thick,black] (406,0) -- (406,-14) -- (52,-14) -- (52,0);
+\node[fill=white,text=black,inner sep=3pt] at (229,-14){Measured joints, finger width and the next goal scan};
+\end{tikzpicture}
+\captionof{figure}{Control loop. The course provides detections, the calibrated camera transform and low-level execution. Our controller estimates the scene, selects targets and checks the outcome before the next transfer.}
+\end{minipage}
+\vspace{9pt}
+}]
+\subsection{Frames and platform geometry}
+We work in the robot base frame $B$. Let $E$ be the tool, $C$ the wrist camera and $O$ a detected object. With the arm stationary, we chain measured joint angles $q$, the calibrated camera mount and the detected pose,
+\[
+ {}^BT_O={}^{B}T_E(q)\,{}^{E}T_C\,{}^{C}T_O .
+\]
+Our seven-link forward kinematics (FK) gives the first transform. The lab interface supplies the other two. The mount offset lets us put the camera directly over a target.
+
+\tabblock{\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+\colhead{Feature} & \colhead{$x$ (m)} & \colhead{$y$ (m)}\\ \midrule
+Source center &0.562&$-0.169s$\\
+Turntable center &0&$0.990s$\\
+Goal in Gazebo &0.562&$0.169s$\\
+Hardware aim point &0.562&$0.214s$\\
+\bottomrule
+\end{tabular*}}{Base-frame coordinates for $s=+1$ on red and $s=-1$ on blue. The nominal surface height is 0.200~m. We estimate the turntable height separately.\label{tab:frames}}
+
+The goal offset is 0.259~m in the handout and 0.169~m in Gazebo. We aim halfway between them on hardware unless a measurement is available. Either geometry gives a 50~mm cube $125-45-25=55$~mm of clearance to the nearer edge along $y$. The log gives no measured center.
+
+\subsection{Separating detections}
+The earlier scan grouped detections by name and discarded a group spanning over 30~mm on any axis. A cube and a rectangle can share a label, so this could discard both objects.
+
+\nextcol
+The revised scan waits 0.15~s after a move, then polls every 0.10~s for 0.90~s. We exclude detections within 45~mm of the tool to avoid counting the held object. Within each label we grow clusters by adding observations less than 25~mm from the running centroid. For $N$ polls we retain clusters with at least $\max(2,\lceil0.30N\rceil)$ samples and use coordinate-wise medians.
+
+For flat blocks we average yaw only for rotations with $\max_j |R_{3j}|\geq0.9$. Multiplying yaw by four before averaging respects the cube's quarter-turn symmetry,
+\[
+ \bar\psi=\tfrac14\arg\!\left(\sum_i e^{4\mathrm{i}\psi_i}\right).
+\]
+If no frame passes, the last rotation is provisional. We snap each center height to the nearest value $\hat z=0.225+0.050k$~m for integer $k\ge0$. This removes small depth errors but assumes a flat, fully supported block.
+
+\subsection{Inverse kinematics and feedback}
+We stack translation error and the rotation axis scaled by the sine of the error angle in $e$. Using the Jacobian $J$, its pseudoinverse $J^+$ and joint midpoint $q_c$, we compute
+\begin{align*}
+ u_j&=-\frac{q_j-q_{c,j}}{q_{\max,j}-q_{\min,j}},\\
+ \Delta q&=J^+e+(I-J^+J)u .
+\end{align*}
+We clip $q+0.5\Delta q$ to joint limits. The null-space term biases joints toward midrange. FK errors must fall below 0.1~mm and 0.001~rad within 1,000 steps. We check executed moves within 0.02~rad per joint and Cartesian waypoints within 5~mm.
+
+% Page 3
+\twocolumn[{\section{Static stacking and placement feedback}\vspace{3pt}}]
+\subsection{Choosing a block}
+The source view places the camera at $z=0.680$~m over the platform center. A candidate must lie within 140~mm of the center along both horizontal axes and within 20~mm of a nominal first- or second-layer height. If no target qualifies while blocks may remain, we try four more views offset by $\pm60$~mm along $x$ or $y$. An unreachable offset is retried at half distance.
+
+We take the highest layer first. A rectangle wins ties with loose cubes. We recognize it by label or by its position within 35~mm horizontally of the upper cube. We remember its location after removing the cube. In Gazebo the long axis is local $x$. For a labeled hardware rectangle we rotate the reported $x$ axis by $90\degrees$ about vertical. With older cube-only labels we use local $z$. We close across the 50~mm side.
+
+\subsection{When the close view disappears}
+The earlier version put the tool 120~mm above the center and required a matching detection with the same name within 15~mm of the first estimate. In the first lab visit the target could leave the image as the wrist approached.
+
+The current controller aims the camera 200~mm above the top face. It scans for 0.60~s and accepts the nearest same-layer match within 30~mm in the horizontal plane. The first unambiguous match also allows a camera mount check (Section~\ref{sec:calib}). A match updates $x,y$. A flat pose can refine yaw if it changes by less than $20\degrees$ or the initial yaw was unreliable. An empty close view leaves the source estimate in use.
+
+\subsection{Checking the descent}
+The grasp point is 3~mm above the estimated center. Linear joint interpolation can bend the tool path toward the cube. We evaluate FK at 40 evenly spaced points along that interpolation. Within the last 25~mm of vertical travel, a predicted shift over 3~mm along the closing axis triggers an intermediate waypoint 40~mm above the grasp point.
+
+\nextcol
+\subsection{Confirming a grasp}
+We run the course gripper calls in helper threads. We allow 2.5~s to open to 70~mm. After commanding a close, we wait 0.30~s and compare widths 0.10~s apart for up to 1.5~s. A change below 0.30~mm counts as settled only at widths of 56~mm or less.
+
+With live feedback, a width of 40--56~mm indicates a grasp. We check again after lifting. If the reading is unusable, the controller infers hand state from the last command and relies on a later goal scan to verify placement.
+
+\subsection{Reconstructing the support}
+We lift to at least 0.470~m and use the goal view as a transfer waypoint. If the held block hides the tower, we can take a side view. We also store the last verified top of each column.
+
+We take the highest center within 43~mm of the column, correct its height for camera bias, snap to the layer grid and add 25~mm. An empty column starts at 200~mm. At 425~mm or more we try a second column 85~mm farther along $x$. We shift the block toward the column center by at most 10~mm per axis.
+
+\lead{Release and verification}
+We add the block half-height, a 3~mm grasp offset and 3~mm clearance to the support height. On the last 35~mm of descent, a short stop within 8~mm horizontally can indicate contact. We release and retreat 70~mm. A later scan verifies a center within 26~mm horizontally and 18~mm vertically of the expected location.
+
+\lead{Recovery}
+We allow two failed picks per location and layer. If placement fails while holding a static block, we retry once. A second failure can trigger a release over the goal (Section~\ref{sec:calib}). An unresolved hold stops further picking.
+
+% Page 4
+\twocolumn[{\section{Predicting and intercepting a moving cube}\vspace{3pt}}]
+\subsection{Where to watch}
+The arm cannot redirect a blocking position move halfway through its trajectory. We intercept each cube at the point on its circular path nearest our base. With turntable center $c=(0,0.990s)$, the target polar angle is $\theta_*=-s\pi/2$. The first watch pose puts the tool at $(0,0.70s,0.50)$~m with the wide camera axis along base $x$.
+
+We poll every 0.08~s, watch for 2~s and refit about once per second. We retain points at $0.08<r<0.31$~m within 30~mm of the estimated cube height, initially 0.225~m. A same-name detection can continue a recent track if it moved less than $0.030+0.050\Delta t$ metres in $\Delta t$ seconds. We exclude labeled rectangles and targets inside $r=0.212$~m. Radius helps when a label hides the shape.
+
+\subsection{Estimating arrival time}
+We unwrap the polar angle of each track around $c$ and fit $\theta(t)=\theta_0+\omega(t-t_0)$. We require four samples over at least 0.5~s. A median slope from pairs half a track apart initializes a line. We refit by least squares after removing large residuals. Starting with the last 5~s, we extend to 10 or 20~s only if the slope, radius and scatter remain consistent.
+
+We rank tracks by time spread and use the median slope of the top half as the shared speed. A track spanning at least 3~s gets its own slope if it agrees within 25\% of the common value. We reject tracks with spatial scatter over 8~mm and treat $|\omega|<0.005$~rad/s as stationary.
+
+For signed speed $\omega$, the remaining time is
+\[
+ \tau=\frac{[\operatorname{sgn}(\omega)(\theta_*-\theta(t))]_{2\pi}}{|\omega|},
+\]
+where brackets wrap into $[0,2\pi)$. At $r=0.24$~m and $|\omega|=0.04$~rad/s, 0.1~s of timing error costs 0.96~mm along the path.
+
+\nextcol
+\subsection{How much timing error fits?}
+With face angle $\psi$ relative to the radius, the speed across the pads is $r|\omega\sin\psi|$. We reserve 7 of 14.5~mm per side for path, radius and pose errors. The half-window in seconds is
+\[
+ W=\min\!\left(10,\frac{0.0075}
+ {r|\omega|\max(|\sin\psi|,0.001)}\right).
+\]
+The pads spend 1.0~s at cube height before a 0.5~s closure in our model. Let $\ell$ denote the time from arrival to completed closure. We choose $\ell$ to center contact near arrival while limiting travel beyond the tool to 8~mm. A candidate must satisfy
+\[
+ W-\max(\ell,1.5-\ell)-k\sigma_\tau\geq0.30\ts.
+\]
+We use $k=2$ if another attempt fits and $k=1$ on the last opportunity. This margin has no guaranteed statistical coverage.
+
+\figblock{\begin{tikzpicture}[x=5.7pt,y=79pt,every node/.style={font=\small,text=black}]
+\foreach \v/\lab in {0/0,0.5/0.5,1/1.0}{
+ \draw[line] (0,\v)--(30,\v);
+ \node[left] at (0,\v){\lab};}
+\foreach \x/\lab in {0/15,10/25,20/35,30/45}{
+ \draw[black] (\x,0)--(\x,-.043);
+ \node[below] at (\x,-.04){\lab};}
+\draw[black] (0,1.03)--(0,0)--(30,0);
+\draw[black,line width=1.45pt] plot[domain=15:45,samples=43] (\x-15,{(.78125/sin(\x)-1.05)/2});
+\fill[black] (15,.25625) circle (2pt);
+\node[right,text=black] at (15,.36){0.256 s at $30\degrees$};
+\node[above right] at (-2,1.03){Maximum arrival uncertainty (s)};
+\node[below] at (15,-.23){Absolute face angle (degrees)};
+\end{tikzpicture}}{Calculated limit at $k=2$, $\ell=0.75$~s and 9.6~mm/s. At $45\degrees$ the allowable $\sigma_\tau$ drops to 0.027~s.\label{fig:margin}}
+
+For a cube with its own slope, the estimated arrival uncertainty is
+\[
+ \sigma_\tau =
+ \frac{\sqrt{\sigma_\theta^2/n+(\Delta T\,s_\omega)^2}}{|\omega|}.
+\]
+Here $n$ counts inliers, $\sigma_\theta$ measures angular scatter and $\Delta T$ runs from mean sample time to arrival. For $s_\omega$ we take the larger of the regression error and a jackknife error, omitting one of up to four time intervals in turn. For shared speeds we combine the relative error with 5\% in quadrature.
+
+% Page 5
+\twocolumn[{\section{Scheduling the match}\vspace{3pt}}]
+\subsection{Committing to an interception}
+We sort feasible candidates by arrival time. Each needs an inverse kinematics solution at the grasp and at a hover 95~mm above it, with 70~mm as a fallback. We align the pads to the cube faces and prefer the wrist orientation with the camera upstream. We also test for other tracked blocks entering the pad region from 2~s before to 3~s after arrival in 0.1~s increments.
+
+In early tests, including 5.7~s wrist turns in the timing estimate caused a descent to begin 2~s early. Let $d=\max_j |\Delta q_j|/v_j$, where $v_j$ is the joint speed limit. We predict each duration from the short moves among the last twelve commands,
+\[
+ \widehat T=T_{\rm short}+\frac{\max(0,d-0.5)}{0.15}.
+\]
+Here $T_{\rm short}$ is the median duration for $d\le0.5$~s, initialized to 3.7~s. The factor 0.15 models the course controller's fixed speed setting. We leave the controller speed unchanged. The first four $v_j$ are 2.175~rad/s and the last three are 2.61~rad/s.
+
+\lead{Wait for more observations}
+The earlier revision left as soon as it selected a cube. Now, with $T_h$ and $T_d$ denoting predicted moves to hover and down, we reject arrivals closer than $T_h+T_d+0.5$~s. We target a departure lead of $T_h+T_d+1.5$~s. If arrival is more than 0.25~s beyond that lead, we keep watching. Repeated late sightings can move the watch point upstream by up to 100~mm.
+
+\lead{Refine and descend}
+A hover observation can update predicted arrival $t_a$ if the radius agrees within 15~mm and the arrival within 2~s. Otherwise the watch estimate stands. We start descending at
+\[
+ t_{\rm down}=t_a+\ell-0.5-T_d
+\]
+and aim to start closing at $t_a+\ell-0.5$. A descent more than 0.2~s late to start is skipped. After descent, we also reject a close that would finish outside the timing window or over 15~mm past the target.
+
+\nextcol
+\subsection{Allocating the remaining time}
+The match clock starts on Enter. We use ROS time throughout. Let $m$ be the median of the latest five move durations, initially 3.7~s. A static cycle needs an estimated $8m+5$~s. Each turntable search reserves $6m+4$~s for transfer and placement. We ignore arrivals over 35~s away and initially allow 40~s to find a usable track.
+
+\begin{minipage}{\linewidth}
+\color{black}\hrule height .7pt\vspace{4pt}
+\textbf{Algorithm 1\quad Qualification policy}
+\vspace{3pt}\hrule\vspace{4pt}
+{\small
+\begin{algorithmic}[1]
+\State Set deadline $D\gets t_{\rm ROS}+180$~s
+\State Stack up to three static blocks while time fits
+\If{the gripper state is unresolved}
+    \State Stop picking
+\EndIf
+\While{$D-t_{\rm ROS}\ge 11m$ and attempts $<8$}
+    \State Count one attempt and watch the ring
+    \State Refit tracks and test reach, time and clearance
+    \If{a candidate meets the departure rule}
+        \State Hover, refine arrival and try to grasp
+        \If{the controller reports a grasp}
+            \State Lift, recheck if possible and try to place
+        \EndIf
+    \EndIf
+    \State Stop if a hold remains unresolved
+    \State Update the measured move duration
+\EndWhile
+\State If empty, try remaining static blocks that fit
+\end{algorithmic}}
+\vspace{4pt}\hrule height .7pt
+\end{minipage}
+
+An attempt starts with a search and can end without a closure. After a grasp, the arm moves inward, lifts and checks width if available. It then uses the static placement routine.
+
+The budget checks govern the start of actions. A blocking move already in progress runs under the course controller.
+
+\subsection{What happens after a miss?}
+With time left and empty fingers, the arm returns to the source. In the 80~s test h17 this raised the score from 250 to 1,750. A later 180~s red run missed the moving cube and finished with four static blocks for 4,750 points. A matched run without the fallback would help quantify its benefit.
+
+% Page 6
+\twocolumn[{
+\section{Gazebo evaluation}\label{sec:gazebo}
+\begin{minipage}{\textwidth}
+\centering
+\begin{tikzpicture}[x=1pt,y=1pt,every node/.style={font=\small,text=black}]
+\foreach \y/\lab in {0/0,30/{3,000},65/{6,500}}{
+ \draw[line] (0,\y)--(404,\y);
+ \node[anchor=east] at (-1,\y){\lab};}
+\node[anchor=west,font=\small\bfseries] at (-29,82){Final score (points)};
+\fill[staticbar] (132,78) rectangle (144,86);
+\node[anchor=west] at (147,82){Three static blocks};
+\fill[dynamicbar] (263,78) rectangle (275,86);
+\node[anchor=west] at (278,82){Moving cube on level four};
+% FIXES.md, Results so far. Index / run suffix / moving cube scored.
+\foreach \i/\r/\d in {0/1/1,1/2/1,2/3/0,3/4/0,4/5/1,5/7/1,6/8/1,7/9/1,8/10/0,9/11/0,10/12/0,11/13/1,12/14/1,13/15/1,14/16/1}{
+ \pgfmathsetmacro{\xx}{13+27*\i}
+ \fill[staticbar] (\xx-8,0) rectangle (\xx+8,30);
+ \ifnum\d=1 \fill[dynamicbar] (\xx-8,30.5) rectangle (\xx+8,65);\fi
+ \node at (\xx,-10){h\r};}
+\draw[black,dashed] (296.5,-16)--(296.5,68);
+\draw[black] (302,-19)--(302,-22)--(401,-22)--(401,-19);
+\node[text=black] at (351,-30){Through fix 10p};
+\node[anchor=west,text=black] at (-3,-30){December 7 development runs};
+\end{tikzpicture}
+\captionof{figure}{The 15 documented December 7 matches, each with a 180~s budget. Each bar represents one final configuration. No score was listed for h6. The final four runs used all changes through fix 10p.}\label{fig:matches}
+\end{minipage}
+\vspace{9pt}
+}]
+\subsection{Earlier trials exposed two bottlenecks}
+The baseline runs \emph{match1} and \emph{match2} scored 1,750 and 1,000. Each placed two static blocks. The turntable was stationary in the first run, which limits comparisons of dynamic performance.
+
+\lead{Time per block}
+In \emph{match2}, motion consumed 95 of 148~s and seven gripper calls consumed 35~s. The simulated open command requested a 198~mm gap from fingers that open to 80~mm. Closing on a cube also prevented the fingers from reaching zero. Both calls waited for a five-second timeout.
+
+We combined waypoints, reused the transfer view for verification and polled finger width. A typical cycle went from 13 moves to eight and from about 60 to 33~s per block. In \emph{show2}, static releases came at approximately 31, 65 and 98~s, compared with 59.8 and 118.5~s in \emph{match2}. Both classroom matches scored 6,500 with the course gripper.
+
+\lead{Field of view}
+The original view covered $16\degrees$ before the intercept and $52\degrees$ after it. Two observations missed the incoming cubes. Raising and rotating the camera extended upstream visibility to about $60\degrees$ in Gazebo. At 0.04~rad/s that gives about 26~s of warning. These changes predate both repository snapshots.
+
+The early four-block test and isolated turntable trials used an experimental width command. We exclude them from the match series and use the default course gripper in the match policy.
+
+\nextcol
+\subsection{How often did a cube finish on top?}
+In the December 7 series we counted a moving cube only if it contributed to the final score. The static base survived in 15/15 matches. Ten scored 6,500 and five scored 3,000, yielding a mean of 5,333.3 and a median of 6,500.
+
+\tabblock{\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+\colhead{Subset} & \colhead{Cube on top} & \colhead{Mean score}\\
+\midrule
+Red side &7/10&5,450\\
+Blue side &3/5&5,100\\
+\midrule
+Native camera &4/7&5,000\\
+Degraded camera &6/8&5,625\\
+\bottomrule
+\end{tabular*}}{Two partitions of the same 15 runs. The degraded input emulates selected hardware camera effects in Gazebo.\label{tab:series}}
+
+Side, camera profile and code revision varied together. The higher mean with degraded input cannot establish an advantage. The final four runs of this series, h13--h16, all scored 6,500.
+
+\subsection{Five matches ended at 3,000}
+In h3, h4 and h12, no usable cube arrived in the search window. In h10, two unchanged readings at 57.7~mm led to a premature empty-grasp decision. The retry cost 23~s. In h11, a short track overestimated speed by 28\% and the gripper missed by 30~mm. For that track, the revised uncertainty estimate rose from 0.3 to 2.6~s on replay, enough to skip the cube.
+
+% Page 7. Do not pool the December 12 fault tests with the December 7 series.
+\twocolumn[{
+\section{Calibration and recovery in Gazebo}\label{sec:calib}
+On December 12 we varied the reported camera mount and finger width across eight Gazebo matches. Each had a 180~s budget. We scored the final model poses and kept these trials separate from the December 7 series.\par
+\vspace{5pt}
+\begin{minipage}{\textwidth}
+\begin{tabularx}{\linewidth}{@{}lll r X@{}}
+\toprule
+\colhead{Build}&\colhead{Side}&\colhead{Condition}&\colhead{Score}&\colhead{Observed outcome}\\
+\midrule
+\code{69b10d7}&Red&Normal&4,750&Timing miss, four static blocks.\\
+&Red&Mount offset&1,750&Stopped at 78~s holding a block.\\
+&Red&Missing width&6,500&Three static blocks and a moving cube.\\
+\midrule
+\code{af7a33d}&Red&Mount offset&4,750&Stacked four static blocks.\\
+&Blue&Normal&4,750&Turntable stalled, four static blocks.\\
+&Red&Frozen width&3,000&No time left after a miss and probe.\\
+&Red&Offset, check off&2,250&Three pad contacts on the rectangle.\\
+&Red&Normal&6,500&Three static blocks and a moving cube.\\
+\bottomrule
+\end{tabularx}
+\captionof{table}{The injected mount offset had magnitudes of 30, 16 and 16~mm along the three axes. These matches preceded the hardware pose changes in \code{0833dba}.}\label{tab:regression}
+\end{minipage}\par\vspace{6pt}
+}]
+\subsection{Measuring the mount error}
+At the first unambiguous close look, we turn the wrist by a quarter turn $S$ and measure the same block again. Let $R$ be the initial tool rotation and $p_1,p_2$ the two base-frame estimates. An error $\delta$ in the reported camera translation satisfies
+\[
+  R^\top(p_1-p_2)=(I-S)\delta .
+\]
+The turn leaves $z$ unchanged. We solve the two horizontal equations and subtract the estimated offset from the camera transform if its magnitude is 8--50~mm. We skip ambiguous labels. In the 1,750-point trial the estimate was $(-30.08,16.39)$~mm. A vertical error remained.
+
+\subsection{Recovering a missed layer}
+The first goal block appeared at 209~mm, below the earlier 210~mm cutoff. The controller aimed 15~mm too low and the tool stopped 6~mm short. Two placement attempts failed.
+
+We now estimate vertical bias from the median of at least three bottom-layer observations relative to 225~mm. We correct both visible and stored tower heights before snapping to a layer. If the second static placement fails, we can open within 100~mm of the goal on each horizontal axis and at or below 450~mm. We keep a deliberate hold at the height or time limit.
+
+\nextcol
+\subsection{When finger width stays constant}
+A pad resting on a block can prevent closure. If the width stays open, we count a miss. If the signal has never changed, we lift clear and close once in free air. A second unchanged reading disables feedback. The frozen reading cost one attempt. We detected a missing reading on the first open.
+
+\subsection{Adapting to a raised turntable}
+Before filtering tracks by height, we collect at least 20 ring observations. We subtract the platform bias from the median of up to 300 recent heights. We require a shift of at least 10~mm from nominal and a median absolute deviation below 8~mm. The center must be below 375~mm and the grasp height at least 60~mm.
+
+\lead{Final pose checks}
+We applied the reported hardware yaw error to three Gazebo rectangle poses. With the $90\degrees$ correction, the fingers spanned the 50~mm side in all three plans. Without it, they spanned 100~mm. This test checks orientation only.
+
+% Page 8
+\twocolumn[{\section{Two distinct failures of visibility}\vspace{3pt}}]
+\subsection{Offline checks with an initial pose}
+All 51 kinematic tests passed on \code{0833dba}. The suite covers 16 static stacks, four individual steps, 19 interceptions, ten width-feedback cases and two blocked-pad cases. In both static tests with the camera blind below 0.30~m, the model stacked all four blocks despite missing all four close views.
+
+Two of the 19 interceptions required retries. One took three attempts and 139 simulated seconds to grasp a cube. A match with an existing tower would rarely leave that much time.
+
+\subsection{A matched comparison of revisions}
+We isolated the first upper-cube grasp using the same synthetic world for both revisions. We initialized the arm at the same side-specific view and varied block yaw with seeds 0--9 on both sides. We supplied the initial pose directly, then returned ideal or empty detections at close range. In the last two conditions we shifted that initial pose in both directions along the closing axis.
+
+\tabblock{\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrr@{}}
+\toprule
+\colhead{Close view} & \colhead{Bias (mm)} & \colhead{Earlier} & \colhead{Current}\\
+\midrule
+Ideal & 0 &20/20&20/20\\
+Empty & 0 &0/20&20/20\\
+Empty & $\pm10$ &0/40&40/40\\
+Empty & $\pm16$ &0/40&0/40\\
+\bottomrule
+\end{tabular*}}{Target held immediately after the grasp routine. Each sign contributes 20 cases. The two columns cover 240 deterministic calls, with no lift or placement.\label{tab:pair}}
+
+With an empty close view, the earlier routine declined every grasp. The current routine accepted a stored target, but all 40 cases at 16~mm bias triggered the model's pad-overlap check. The injected offset exceeds its 14.5~mm nominal side clearance.
+
+The mock arm reaches commanded poses exactly. It uses a geometric grasp rule and synchronous width control. It cannot estimate forces, slip or physical grasp reliability.
+
+\nextcol
+\subsection{Hardware run with no initial pose}
+We paired the blue-side event stream and its result summary by matching start metadata, elapsed time and terminal details. The controller ran in match mode with a 180~s budget and a 0.214~m goal offset. Its 301 events include seven completed moves, three open calls and no close requests.
+
+\tabblock{\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+\colhead{Phase} & \colhead{End (s)} & \colhead{Nonempty reads}\\
+\midrule
+Source, five views &26.73&0/15\\
+Turntable search 1 &72.73&0/127\\
+Turntable search 2 &113.97&0/126\\
+\midrule
+\textbf{All phases} & &\textbf{0/268}\\
+\bottomrule
+\end{tabular*}}{Elapsed ROS time and logged detector outputs. The logger samples at most once per 0.25~s. Counts describe saved reads, which may repeat a frame.\label{tab:hw}}
+
+The initial view and four offset views yielded no static target. Both turntable searches ended with an empty track list and no speed estimate. The two attempts were searches without a physical grasp. There were no releases. The terminal status \emph{finished} records program completion only.
+
+\subsection{What the trace can establish}
+The largest absolute joint error was 0.000561~rad. All seven moves met the joint tolerance and together took 27.02~s. Joint agreement alone cannot establish camera calibration or whether a tag was visible.
+
+The detector wrapper logged no objects before spatial grouping. That places the first observed failure upstream of grasp selection. Camera coverage, tag detection and delivery of poses to the interface remain possible explanations. The trace has no raw images to distinguish them.
+
+The program ended with 66.03~s left. No revision identifier or explicit stop cause was recorded. We cannot attribute the early exit to a deadline or confirm the exact code revision from these files.
+
+% Optional insert. The clean document omits this page until measurements are entered.
+\ifnewruns
+  \input{newruns.tex}
+\else
+  \ifmarked\input{newruns.tex}\fi
+\fi
+
+% Discussion
+\twocolumn[{\section{Lessons and conclusions}\vspace{3pt}}]
+\subsection{Which view can we afford to lose?}
+A close view and a source scan answer different questions. A close view improves the position of a known block. The source scan establishes whether a target exists at all. In Gazebo runs h3 and h5, the simulated camera lost all three close views in each match, yet both matches produced the full static base. The hardware trace instead contains no initial target. Relaxing the close-view requirement cannot fix that failure.
+
+We would next compare the spread of the initial measurements with the remaining finger clearance. A large spread would trigger a second distant view. A shared calibration bias could persist across both views, so testing absolute accuracy still requires a known reference position.
+
+\subsection{When is waiting productive?}
+A longer track can expose a delay that a short line fit absorbs as velocity. In h11, four consecutive samples were 0.45~s late during a three-second track. Leaving out contiguous intervals exposed the error. Simply waiting longer has a cost, however. In three of the five lower-scoring matches, there was no usable arrival in the remaining search window.
+
+A fair test of the three-block decision would compare two, three and four initial static blocks under the same set of initial scenes. We would hold side, camera model, gripper mode and revision fixed within each comparison, then count final score, collapsed towers and time remaining at the first turntable observation.
+
+\nextcol
+\subsection{Reproduction and evidence}
+Our controller and offline tests use \code{0833dba} on \code{gxzhao}. The comparison uses \code{06d8985} on \code{main}. Both include the early timing improvements. The classroom baseline used \code{498b53d}.
+
+Start a fresh course Gazebo scene on the desired side. In the sourced workspace, run \code{python3 final.py} from \code{labs/final/} with empty fingers. Press Enter to begin. The program uses one arm controller, its safe position moves and the course open and close calls.
+
+The controller uses course detections. We recomputed the December 7 statistics from \code{docs/FIXES.md}, transcribed the December 12 scores separately and counted hardware events from the supplied log. A release, a later visual check and a block remaining on the goal are separate outcomes.
+
+\subsection{Conclusion}
+In the December 7 series, 10 of 15 runs ended with a moving cube on top. The mean exceeded the four-static benchmark by 583 points. The later trials show how calibration and feedback affect that strategy. On hardware our first priority is repeatable detection at the source and turntable. Only then can we evaluate grasp retention and timing on the physical arm.
+
+{\small\color{black}\textit{Tool use.} OpenAI Codex assisted with the comparison script, log analysis and report preparation.\par}
+\end{document}

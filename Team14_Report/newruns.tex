@@ -1,0 +1,71 @@
+% EDIT this optional page after collecting new runs. Save images under figures/.
+% One row per full, independent run. Leave \markedtrue while preparing evidence.
+% Switch to \markedfalse and \newrunstrue in main.tex to include this page in the paper.
+% D1 columns: short run ID / side / camera / static end (s) / watch attempts /
+%             dynamic grasp events / final static / final dynamic / final score.
+\newcommand{\emptyfield}{\textcolor{black}{\rule{16pt}{.4pt}}}
+\newcommand{\newrows}{%
+  A & Red  & Native   & \emptyfield & \emptyfield & \emptyfield & \emptyfield & \emptyfield & \emptyfield\\
+  B & Blue & Native   & \emptyfield & \emptyfield & \emptyfield & \emptyfield & \emptyfield & \emptyfield\\
+  C & Blue & Degraded & \emptyfield & \emptyfield & \emptyfield & \emptyfield & \emptyfield & \emptyfield\\
+}
+% Replace the labels below with the side, run ID and ROS time, or put them in the caption.
+\newcommand{\goalText}{Goal after release}
+\newcommand{\turnText}{Turntable approach}
+\newcommand{\closeText}{Close view}
+% Enter the final English text in the three empty braces below.
+\newcommand{\sceneCaption}{}
+\newcommand{\dataCaption}{}
+\newcommand{\observedResult}{}
+
+% D2. Include 2--4 sentences on observed behavior, with run IDs and times. Explain
+% which stage limited a run. This is also the place to report a fully successful run.
+
+\newcommand{\capturepanel}[4]{%
+\begin{minipage}[t]{.32\linewidth}\centering
+\begin{minipage}[c][98pt][c]{\linewidth}\centering
+\IfFileExists{figures/#1.png}{\includegraphics[width=\linewidth,height=97pt,keepaspectratio]{figures/#1.png}}{%
+ \begingroup\setlength{\fboxsep}{6pt}\fcolorbox{black}{paper}{%
+ \begin{minipage}[c][82pt][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\centering
+ \small\color{black}\textbf{#2}\par\vspace{2pt}#3\par\vspace{3pt}
+ \texttt{\detokenize{#1.png}}
+ \end{minipage}}\endgroup}
+\end{minipage}\par\vspace{3pt}{\small\color{black}\textbf{#4}}
+\end{minipage}}
+\onecolumn
+\ifmarked
+{\color{black}\bfseries COLLECTION SHEET\quad\textbar\quad Remove instructions before submission.\par}
+\section*{Additional Gazebo evidence for the current revision}
+\noindent Use a fresh scene and empty gripper for each match. Keep \code{0833dba}, the 180~s budget, three initial static blocks and course gripper fixed. Record native red (A), native blue (B) and a blue run with simulated camera degradation (C). Save both logs from every run, including misses.\par
+\else
+\section{Additional Gazebo trials}
+\fi
+\vspace{6pt}
+\noindent\begin{minipage}{\textwidth}
+\capturepanel{F1_goal}{F1\quad A or B}{Show all supported blocks and the platform after the arm retreats.}{(a) \goalText}\hfill
+\capturepanel{F2_intercept}{F2\quad A or B}{Show the selected cube and pads just before closing, or the last watch pose.}{(b) \turnText}\hfill
+\capturepanel{F3_close}{F3\quad C}{Show the wrist above the same static block as the logged close look.}{(c) \closeText}\par
+\captionof{figure}{\edit{F1--F3. Add the run ID and ROS time for each panel. Identify the target and state the observed outcome. }\sceneCaption}\end{minipage}\par
+\vspace{9pt}
+\noindent\begin{minipage}{\textwidth}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllrrrrrr@{}}
+\toprule
+\colhead{Run}&\colhead{Side}&\colhead{Camera}&\colhead{Static end (s)}&\colhead{Searches}&\colhead{Grasps}&\colhead{Static}&\colhead{Dynamic}&\colhead{Score}\\
+\midrule
+\newrows
+\bottomrule
+\end{tabular*}
+\captionof{table}{\edit{D1. Use one row per run. Link the short IDs to your logs and check the final configurations. }\dataCaption\ Searches count turntable watch attempts. Grasps count controller-reported dynamic grasps. Static and dynamic counts refer to objects supported at the end.}\end{minipage}\par
+\vspace{6pt}
+\ifmarked\subsection*{Evidence to keep with each run}\fi
+\edit{D2. Report the source detection, close-view status and outcome for one target in C. For A or B, give the selected cube, time to arrival, grasp or miss, and final support. State what the evidence cannot establish.}\par
+\observedResult\par
+\ifmarked
+\begin{itemize}
+\setlength{\itemsep}{3pt}
+\item \textbf{F1.} Record the final side view, including the goal platform surface and the long side of the rectangle. An overhead view can hide the lower levels.
+\item \textbf{F2.} Pair the screenshot with \code{turntable\_choice}, \code{turntable\_gate} and \code{turntable\_grasp} when available. If no candidate was chosen, record \code{turntable\_no\_candidate} instead.
+\item \textbf{F3.} Match \code{static\_target} to \code{close\_look}. Record any \code{mount\_check} correction and whether the arm released the block. The external view alone cannot establish detector output.
+\item \textbf{D1--D2.} Flag any \code{gripper\_blind}, \code{place\_contact} or \code{dropped\_on\_goal} event. Verify actual support from the final scene. Leave the score blank if support is unclear.
+\end{itemize}
+\noindent\textcolor{black}{\textbf{LaTeX.} Put the PNGs in \code{figures/} and edit \code{newruns.tex}. Set \code{\string\markedfalse} for the clean paper. Set \code{\string\newrunstrue} only when this page is filled in.}
+\fi
