@@ -1,27 +1,50 @@
 # MEAM 5200 Final Project · Team 14
 
-The Panda stacks blocks on its team's goal platform. It starts with the static blocks, then tracks moving cubes on the turntable. A match runs for up to 180 seconds of ROS time.
+The Panda stacks blocks on its team's goal platform: the static blocks first, then cubes from
+the turntable. A match runs for up to 180 seconds of ROS time.
 
-## Run a fresh simulation
+## Layout (same as the course repository `meam520_labs`)
 
-Use the course Ubuntu VM with the final-project environment already built. Clone the repository or choose **Code → Download ZIP** on GitHub and extract it. Open a terminal in the folder containing this README and run:
-
-```bash
-bash team14_static_v2/install.sh
-source ~/meam520_ws/devel_isolated/setup.bash
-roslaunch meam520_labs final.launch team:=red
+```
+labs/final/final.py        course entry: python final.py (the course start block is in main())
+labs/final/static_stack.py static blocks: scan, pick, place, check the tower with the camera
+labs/final/static_pick.py  single-step stages (observe, pregrasp, pick) and grasp helpers
+labs/final/dynamic_pick.py turntable: track, predict the arrival, intercept
+labs/final/perception.py   camera detections -> poses in the robot base frame
+labs/final/gripper.py      open/close and the finger-width check (with a fallback without it)
+labs/final/trial_log.py    run log under ~/meam520_project_runs/
+labs/final/robot_like.py   Gazebo test camera that behaves like the robot's
+labs/final/README.md       what each file does
+lib/                       FK and IK the code imports (calculateFK, IK_position_null) and the
+                           two files IK needs (calcJacobian, calcAngDiff); no other lab code
+tools/selftest.py          offline check of the match logic, no ROS (not submitted)
+tools/sim_display.py       Gazebo display tuning (not submitted)
+docs/FIXES.md              what changed and why (not submitted)
 ```
 
-For the blue side, use `team:=blue`. Keep the launch terminal open. In a second terminal, run:
+The Gradescope submission is a zip of `labs/` and `lib/` exactly as they are here.
+`core/` (ArmController, ObjectDetector) comes from the course workspace.
+
+## Run
+
+In the course VM or a lab computer, with the course workspace sourced:
 
 ```bash
 source ~/meam520_ws/devel_isolated/setup.bash
-cd ~/meam520_ws/src/meam520_labs/labs/final/team14_static_v2
-python3 final.py match
+roslaunch meam520_labs final.launch team:=red      # Gazebo only; team:=blue for the other side
 ```
 
-Start with an empty gripper and press **Enter** at the start prompt. The terminal prints the run directory under `~/meam520_project_runs/`. Look in `events.jsonl` for motion and perception events and in `result.json` for the outcome.
+In a second terminal, from this repository:
 
-## Course competition launcher
+```bash
+source ~/meam520_ws/devel_isolated/setup.bash
+cd labs/final
+python3 final.py
+```
 
-To install the launcher at the course's expected `labs/final/final.py` path, run `bash team14_static_v2/install.sh --competition` from the downloaded folder. The installer backs up an existing entry point before replacing it. See the [Chinese operating notes](team14_static_v2/README.txt) for hardware setup and individual test modes.
+`final.py` uses this repository's `lib/`, so nothing has to be copied into the course
+workspace. It detects Gazebo or the robot and the team colour, moves to the course start
+position, and waits at `Waiting for start... Press ENTER to begin!`. The terminal prints the run
+directory; `events.jsonl` holds motion and perception events, `result.json` the outcome.
+
+Offline check (no ROS): `python3 tools/selftest.py`.
