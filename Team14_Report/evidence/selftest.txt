@@ -1,0 +1,60 @@
+ok   static    red   0.169 | gazebo-like            | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 0 mm off across the pads (14.5 to spare); 1 extra moves; 140 s
+ok   static    blue  0.214 | gazebo-like            | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 0 mm off across the pads (14.5 to spare); 1 extra moves; 142 s
+ok   static    red   0.169 | red robot              | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 2 mm off across the pads (14.5 to spare); 0 extra moves; 137 s
+ok   static    blue  0.214 | red robot              | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 3 mm off across the pads (14.5 to spare); 0 extra moves; 137 s
+ok   static    red   0.169 | blue robot             | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 5 mm off across the pads (14.5 to spare); 3 extra moves; 148 s
+ok   static    blue  0.214 | blue robot             | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 6 mm off across the pads (14.5 to spare); 2 extra moves; 144 s
+ok   static    red   0.169 | blue, 30 % narrower    | tower 4 layers, 2 mm off center; close look saw 4/4; worst grasp 8 mm off across the pads (14.5 to spare); 2 extra moves; 144 s
+ok   static    blue  0.214 | blue, 30 % narrower    | tower 4 layers, 2 mm off center; close look saw 4/4; worst grasp 8 mm off across the pads (14.5 to spare); 2 extra moves; 144 s
+ok   static    red   0.169 | red, noise x2.5        | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 6 mm off across the pads (14.5 to spare); 4 extra moves; 168 s
+ok   static    blue  0.214 | red, noise x2.5        | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 6 mm off across the pads (14.5 to spare); 3 extra moves; 167 s
+ok   static    red   0.169 | blue, blind below 0.3 m | tower 4 layers, 0 mm off center; close look saw 0/4; worst grasp 7 mm off across the pads (14.5 to spare); 4 extra moves; 145 s
+ok   static    blue  0.214 | blue, blind below 0.3 m | tower 4 layers, 0 mm off center; close look saw 0/4; worst grasp 6 mm off across the pads (14.5 to spare); 2 extra moves; 138 s
+ok   static    red   0.169 | red, node 12-11        | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 2 mm off across the pads (14.5 to spare); 1 extra moves; 140 s
+ok   static    blue  0.214 | red, node 12-11        | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 3 mm off across the pads (14.5 to spare); 1 extra moves; 142 s
+ok   static    red   0.169 | blue, node 12-11       | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 3 mm off across the pads (14.5 to spare); 3 extra moves; 147 s
+ok   static    blue  0.214 | blue, node 12-11       | tower 4 layers, 0 mm off center; close look saw 4/4; worst grasp 2 mm off across the pads (14.5 to spare); 2 extra moves; 146 s
+ok   steps     red         | gazebo-like            | observe saw 4 blocks; close look saw the block: True; pick holds cube4_static
+ok   steps     blue        | gazebo-like            | observe saw 4 blocks; close look saw the block: True; pick holds cube4_static
+ok   steps     red         | blue, blind below 0.3 m | observe saw 4 blocks; close look saw the block: False; pick holds cube4_static
+ok   steps     blue        | blue, blind below 0.3 m | observe saw 4 blocks; close look saw the block: False; pick holds cube4_static
+ok   turntable red    0.04 | gazebo-like            | cube -0 mm along the pads, -0 mm across; attempt 1 at 45 s, predicted 10.3 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable blue  -0.04 | gazebo-like            | cube -0 mm along the pads, -0 mm across; attempt 1 at 34 s, predicted 8.8 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable red    0.04 | red robot              | cube -4 mm along the pads, -2 mm across; attempt 1 at 46 s, predicted 10.2 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable blue  -0.04 | red robot              | cube -3 mm along the pads, -2 mm across; attempt 1 at 34 s, predicted 8.8 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable red    0.04 | blue robot             | cube -13 mm along the pads, +2 mm across; attempt 1 at 46 s, predicted 10.3 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable blue  -0.04 | blue robot             | cube +1 mm along the pads, +2 mm across; attempt 1 at 33 s, predicted 8.9 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable red    0.04 | blue, 30 % narrower    | cube -15 mm along the pads, -9 mm across; attempt 1 at 47 s, predicted 9.3 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable blue  -0.04 | blue, 30 % narrower    | cube -6 mm along the pads, +9 mm across; attempt 3 at 139 s, predicted 8.7 s ahead, hover saw it: True, view shifted -0.03 m
+ok   turntable red    0.04 | red, noise x2.5        | cube +1 mm along the pads, -7 mm across; attempt 1 at 45 s, predicted 9.2 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable blue  -0.04 | red, noise x2.5        | cube -7 mm along the pads, -5 mm across; attempt 2 at 87 s, predicted 8.9 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable red    0.04 | blue, blind below 0.3 m | cube -5 mm along the pads, +2 mm across; attempt 1 at 46 s, predicted 10.3 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable blue  -0.04 | blue, blind below 0.3 m | cube +0 mm along the pads, -2 mm across; attempt 1 at 34 s, predicted 8.8 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable red    0.04 | red, node 12-11        | cube -3 mm along the pads, -1 mm across; attempt 1 at 46 s, predicted 10.4 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable blue  -0.04 | red, node 12-11        | cube -2 mm along the pads, +0 mm across; attempt 1 at 60 s, predicted 8.9 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable red    0.04 | blue, node 12-11       | cube -4 mm along the pads, -2 mm across; attempt 1 at 46 s, predicted 10.3 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable blue  -0.04 | blue, node 12-11       | cube -3 mm along the pads, +0 mm across; attempt 1 at 34 s, predicted 8.9 s ahead, hover saw it: True, view shifted 0.00 m
+ok   turntable red    0.09 | gazebo-like            | cube -0 mm along the pads, +0 mm across; attempt 1 at 32 s, predicted 9.6 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable red    0.09 | red robot              | cube -4 mm along the pads, -1 mm across; attempt 1 at 32 s, predicted 8.7 s ahead, hover saw it: False, view shifted 0.00 m
+ok   turntable red    0.09 | blue robot             | cube -5 mm along the pads, +7 mm across; attempt 1 at 32 s, predicted 9.4 s ahead, hover saw it: False, view shifted 0.00 m
+ok   reading   red    true | red robot              | tower 4 layers; blind: no; 4 grasps (4 squarely); 137 s
+ok   reading   blue   true | blue robot             | tower 4 layers; blind: no; 4 grasps (4 squarely); 144 s
+WARNING: gripper width not usable (no finger positions after an open). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading   red    none | red robot              | tower 4 layers; blind: no finger positions after an open; 4 grasps (4 squarely); 139 s
+WARNING: gripper width not usable (no finger positions after an open). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading   blue   none | blue robot             | tower 4 layers; blind: no finger positions after an open; 4 grasps (4 squarely); 147 s
+WARNING: gripper width not usable (open hand reads 39.5 mm). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading   red    half | red robot              | tower 4 layers; blind: open hand reads 39.5 mm; 4 grasps (4 squarely); 139 s
+WARNING: gripper width not usable (open hand reads 39.5 mm). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading   blue   half | blue robot             | tower 4 layers; blind: open hand reads 39.5 mm; 4 grasps (4 squarely); 147 s
+WARNING: gripper width not usable (width did not follow a close in free air). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading   red  frozen | red robot              | tower 4 layers; blind: width did not follow a close in free air; 6 grasps (5 squarely); 161 s
+WARNING: gripper width not usable (width did not follow a close in free air). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading   blue frozen | blue robot             | tower 4 layers; blind: width did not follow a close in free air; 6 grasps (5 squarely); 168 s
+WARNING: gripper width not usable (no finger positions after an open). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading-tt red    none | red robot              | turntable cube on goal: ['cube7_dynamic']; attempt 1; blind: True
+WARNING: gripper width not usable (open hand reads 39.5 mm). Continuing without it: grasps are assumed, the camera checks every placement.
+ok   reading-tt red    half | red robot              | turntable cube on goal: ['cube7_dynamic']; attempt 1; blind: True
+ok   pads      red         | blue robot             | pad on a cube 8 times; close did not move 8 times; probes 0; width still used: True
+ok   pads      blue        | blue robot             | pad on a cube 8 times; close did not move 8 times; probes 0; width still used: True
+0 of 51 cases failed

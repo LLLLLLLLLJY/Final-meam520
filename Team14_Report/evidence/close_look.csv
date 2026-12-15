@@ -1,0 +1,241 @@
+version,side,seed,close_view,source_error_mm,outcome,target_held,close_calls,waypoints,reason
+old,red,0,ideal,0,held,1,1,0,
+old,red,0,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,0,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,0,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,0,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,0,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,1,ideal,0,held,1,1,0,
+old,red,1,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,1,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,1,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,1,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,1,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,2,ideal,0,held,1,1,0,
+old,red,2,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,2,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,2,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,2,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,2,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,3,ideal,0,held,1,1,0,
+old,red,3,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,3,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,3,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,3,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,3,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,4,ideal,0,held,1,1,0,
+old,red,4,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,4,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,4,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,4,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,4,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,5,ideal,0,held,1,1,0,
+old,red,5,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,5,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,5,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,5,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,5,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,6,ideal,0,held,1,1,0,
+old,red,6,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,6,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,6,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,6,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,6,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,7,ideal,0,held,1,1,0,
+old,red,7,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,7,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,7,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,7,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,7,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,8,ideal,0,held,1,1,0,
+old,red,8,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,8,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,8,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,8,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,8,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,9,ideal,0,held,1,1,0,
+old,red,9,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,9,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,9,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,9,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,red,9,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,0,ideal,0,held,1,1,0,
+old,blue,0,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,0,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,0,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,0,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,0,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,1,ideal,0,held,1,1,0,
+old,blue,1,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,1,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,1,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,1,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,1,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,2,ideal,0,held,1,1,0,
+old,blue,2,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,2,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,2,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,2,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,2,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,3,ideal,0,held,1,1,0,
+old,blue,3,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,3,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,3,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,3,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,3,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,4,ideal,0,held,1,1,0,
+old,blue,4,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,4,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,4,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,4,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,4,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,5,ideal,0,held,1,1,0,
+old,blue,5,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,5,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,5,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,5,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,5,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,6,ideal,0,held,1,1,0,
+old,blue,6,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,6,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,6,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,6,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,6,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,7,ideal,0,held,1,1,0,
+old,blue,7,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,7,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,7,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,7,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,7,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,8,ideal,0,held,1,1,0,
+old,blue,8,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,8,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,8,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,8,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,8,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,9,ideal,0,held,1,1,0,
+old,blue,9,empty,0,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,9,empty,10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,9,empty,-10,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,9,empty,16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+old,blue,9,empty,-16,no confirmation,0,0,0,Block not confirmed from the pre-grasp view.
+new,red,0,ideal,0,held,1,1,1,
+new,red,0,empty,0,held,1,1,0,
+new,red,0,empty,10,held,1,1,0,
+new,red,0,empty,-10,held,1,1,0,
+new,red,0,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,red,0,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,red,1,ideal,0,held,1,1,1,
+new,red,1,empty,0,held,1,1,0,
+new,red,1,empty,10,held,1,1,0,
+new,red,1,empty,-10,held,1,1,0,
+new,red,1,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-15 mm off)
+new,red,1,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (17 mm off)
+new,red,2,ideal,0,held,1,1,1,
+new,red,2,empty,0,held,1,1,0,
+new,red,2,empty,10,held,1,1,0,
+new,red,2,empty,-10,held,1,1,0,
+new,red,2,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-17 mm off)
+new,red,2,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (15 mm off)
+new,red,3,ideal,0,held,1,1,1,
+new,red,3,empty,0,held,1,1,0,
+new,red,3,empty,10,held,1,1,0,
+new,red,3,empty,-10,held,1,1,0,
+new,red,3,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,red,3,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,red,4,ideal,0,held,1,1,1,
+new,red,4,empty,0,held,1,1,0,
+new,red,4,empty,10,held,1,1,0,
+new,red,4,empty,-10,held,1,1,0,
+new,red,4,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,red,4,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,red,5,ideal,0,held,1,1,1,
+new,red,5,empty,0,held,1,1,0,
+new,red,5,empty,10,held,1,1,0,
+new,red,5,empty,-10,held,1,1,0,
+new,red,5,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-17 mm off)
+new,red,5,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (15 mm off)
+new,red,6,ideal,0,held,1,1,0,
+new,red,6,empty,0,held,1,1,0,
+new,red,6,empty,10,held,1,1,0,
+new,red,6,empty,-10,held,1,1,0,
+new,red,6,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-18 mm off)
+new,red,6,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (15 mm off)
+new,red,7,ideal,0,held,1,1,1,
+new,red,7,empty,0,held,1,1,0,
+new,red,7,empty,10,held,1,1,0,
+new,red,7,empty,-10,held,1,1,0,
+new,red,7,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-15 mm off)
+new,red,7,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (18 mm off)
+new,red,8,ideal,0,held,1,1,1,
+new,red,8,empty,0,held,1,1,0,
+new,red,8,empty,10,held,1,1,0,
+new,red,8,empty,-10,held,1,1,0,
+new,red,8,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,red,8,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,red,9,ideal,0,held,1,1,1,
+new,red,9,empty,0,held,1,1,0,
+new,red,9,empty,10,held,1,1,0,
+new,red,9,empty,-10,held,1,1,0,
+new,red,9,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-17 mm off)
+new,red,9,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (15 mm off)
+new,blue,0,ideal,0,held,1,1,1,
+new,blue,0,empty,0,held,1,1,0,
+new,blue,0,empty,10,held,1,1,0,
+new,blue,0,empty,-10,held,1,1,0,
+new,blue,0,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,blue,0,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,blue,1,ideal,0,held,1,1,0,
+new,blue,1,empty,0,held,1,1,0,
+new,blue,1,empty,10,held,1,1,0,
+new,blue,1,empty,-10,held,1,1,0,
+new,blue,1,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-15 mm off)
+new,blue,1,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (18 mm off)
+new,blue,2,ideal,0,held,1,1,1,
+new,blue,2,empty,0,held,1,1,0,
+new,blue,2,empty,10,held,1,1,0,
+new,blue,2,empty,-10,held,1,1,0,
+new,blue,2,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,blue,2,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,blue,3,ideal,0,held,1,1,1,
+new,blue,3,empty,0,held,1,1,0,
+new,blue,3,empty,10,held,1,1,0,
+new,blue,3,empty,-10,held,1,1,0,
+new,blue,3,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-15 mm off)
+new,blue,3,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (17 mm off)
+new,blue,4,ideal,0,held,1,1,1,
+new,blue,4,empty,0,held,1,1,0,
+new,blue,4,empty,10,held,1,1,0,
+new,blue,4,empty,-10,held,1,1,0,
+new,blue,4,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,blue,4,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,blue,5,ideal,0,held,1,1,1,
+new,blue,5,empty,0,held,1,1,0,
+new,blue,5,empty,10,held,1,1,0,
+new,blue,5,empty,-10,held,1,1,0,
+new,blue,5,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-17 mm off)
+new,blue,5,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)
+new,blue,6,ideal,0,held,1,1,1,
+new,blue,6,empty,0,held,1,1,0,
+new,blue,6,empty,10,held,1,1,0,
+new,blue,6,empty,-10,held,1,1,0,
+new,blue,6,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-17 mm off)
+new,blue,6,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (15 mm off)
+new,blue,7,ideal,0,held,1,1,0,
+new,blue,7,empty,0,held,1,1,0,
+new,blue,7,empty,10,held,1,1,0,
+new,blue,7,empty,-10,held,1,1,0,
+new,blue,7,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-15 mm off)
+new,blue,7,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (18 mm off)
+new,blue,8,ideal,0,held,1,1,1,
+new,blue,8,empty,0,held,1,1,0,
+new,blue,8,empty,10,held,1,1,0,
+new,blue,8,empty,-10,held,1,1,0,
+new,blue,8,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-15 mm off)
+new,blue,8,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (17 mm off)
+new,blue,9,ideal,0,held,1,1,1,
+new,blue,9,empty,0,held,1,1,0,
+new,blue,9,empty,10,held,1,1,0,
+new,blue,9,empty,-10,held,1,1,0,
+new,blue,9,empty,16,mock sweep violation,0,0,0,pad lowered onto cube4_static (-16 mm off)
+new,blue,9,empty,-16,mock sweep violation,0,0,0,pad lowered onto cube4_static (16 mm off)

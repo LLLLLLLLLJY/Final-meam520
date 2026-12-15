@@ -1,0 +1,16 @@
+run,change_set,side,camera,static_base,dynamic_on_top,score,miss
+h1,10a-k,red,native,3,1,6500,
+h2,10a-k,red,degraded,3,1,6500,
+h3,10a-k,red,degraded,3,0,3000,availability
+h4,10a-k,blue,native,3,0,3000,availability
+h5,10a-l,red,degraded,3,1,6500,
+h7,10a-l,blue,degraded,3,1,6500,
+h8,10a-m,red,degraded,3,1,6500,
+h9,10a-m,blue,native,3,1,6500,
+h10,10a-m,red,native,3,0,3000,premature width decision
+h11,10a-n,red,native,3,0,3000,intercept miss
+h12,10a-n,blue,degraded,3,0,3000,availability
+h13,10a-p,red,native,3,1,6500,
+h14,10a-p,blue,degraded,3,1,6500,
+h15,10a-p,red,degraded,3,1,6500,
+h16,10a-p,red,native,3,1,6500,
